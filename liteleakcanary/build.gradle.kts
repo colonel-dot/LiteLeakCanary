@@ -48,7 +48,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.0")//序列化
 
     implementation("com.jakewharton.timber:timber:5.0.1") // 日志
-    implementation("androidx.room:room-runtime:2.6.1") // Room 持久化
+    implementation("androidx.room:room-runtime:2.6.1")
+    implementation(libs.androidx.activity)
+    implementation(libs.androidx.constraintlayout) // Room 持久化
     kapt("androidx.room:room-compiler:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     implementation("com.google.android.material:material:1.11.0") // 通知/UI

@@ -1,4 +1,4 @@
-package com.example.liteleakcanary.watcher
+package com.example.liteleakcanary.core
 
 import android.app.Activity
 import android.app.Application
@@ -12,6 +12,7 @@ import com.example.liteleakcanary.model.WatchedReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.lang.ref.ReferenceQueue
 import java.lang.ref.WeakReference
@@ -19,16 +20,13 @@ import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentMap
-
-private const val retainedVisibleThreshold = 5
-private const val GC_THROTTLE_MS = 5_000L
-
 
 class RefWatcher(
     private val config: LeakConfig
 ): Application.ActivityLifecycleCallbacks, FragmentManager.FragmentLifecycleCallbacks()
 {
+
+
 
     private val referenceQueue = ReferenceQueue<Any>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -68,7 +66,7 @@ class RefWatcher(
 
     override fun onFragmentDestroyed(fm: FragmentManager, f: Fragment) {
         super.onFragmentDestroyed(fm, f)
-
+        scheduleLeakCheck()
     }
 
 
@@ -99,7 +97,7 @@ class RefWatcher(
         isCheckingScheduled = true
 
         scope.launch {
-            kotlinx.coroutines.delay(config.watchDelayMillis)
+            delay(config.watchDelayMillis)
             performLeakCheck()
             isCheckingScheduled = false
         }
@@ -115,7 +113,7 @@ class RefWatcher(
             removeWeaklyReachableObjects() // GC后再清理一次
         }
 
-        //检测泄漏（还留在 retainedKeys 的就是嫌疑）
+        //还留在 retainedKeys 的可能就是泄漏
         checkLeaks()
     }
 
@@ -136,7 +134,8 @@ class RefWatcher(
         if (isAppInBack) return true
         val now = System.currentTimeMillis()
         val retainedCount = retainedKeys.size
-        return (retainedCount > retainedVisibleThreshold) && (now - lastGcTime > GC_THROTTLE_MS)
+
+        return (retainedCount > config.retainedVisibleThreshold) && (now - lastGcTime > config.GC_THROTTLE_MS)
     }
 
     private fun checkLeaks() {

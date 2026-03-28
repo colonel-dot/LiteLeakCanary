@@ -10,6 +10,8 @@ data class LeakConfig(
     val watchDelayMillis: Long = 5000, //给GC留出的回收时间
     val enableAutoDump: Boolean = true, //是否生成堆转储
     val enablePatternDetection: Boolean = true, //模式识别，是否是重复泄露
+    val retainedVisibleThreshold: Int = 5, //达到该数量后才进行GC
+    val GC_THROTTLE_MS: Long = 5_000L, //等待GC的时间
     val enableFragmentDetection: Boolean = true,
     val enableActivityDetection: Boolean = true
 ) {
