@@ -1,5 +1,6 @@
 package com.example.liteleakcanary.notify
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -10,6 +11,7 @@ import android.os.Build
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.getSystemService
 import com.example.liteleakcanary.R
 import com.example.liteleakcanary.model.LeakInfo
 
@@ -19,20 +21,35 @@ object LeakNotifier {
     private const val NOTIFICATION_ID = 1001
 
     fun notify(context: Context, leakInfo: LeakInfo) {
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
+        if (Build.VERSION.SDK_INT >= 33) {
+            val granted = context.checkSelfPermission(
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+
+            if (!granted) {
+                val intent = Intent(context, PermissionActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                context.startActivity(intent)
+            }
+        }
+
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         createNotificationChannel(context, notificationManager)
 
         val intent = Intent(context, LeakDetailActivity::class.java).apply {
             putExtra("leak_id", leakInfo.id)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            //非Activity环境启动  or  目标Activity存在则复用，清空上面的页面
         }
 
         val pendingIntent = PendingIntent.getActivity(
             context,
             0,
             intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            //如果之前有PendingIntent就取消旧的。 or PendingIntent不可篡改
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -45,6 +62,7 @@ object LeakNotifier {
             .build()
 
         notificationManager.notify(NOTIFICATION_ID, notification)
+
     }
 
     private fun createNotificationChannel(context: Context, notificationManager: NotificationManager) {
@@ -52,9 +70,9 @@ object LeakNotifier {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "内存泄漏检测",
-                NotificationManager.IMPORTANCE_HIGH
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "显示检测到的内存泄漏信息"
+                description = "检测到的内存泄漏"
             }
 
             notificationManager.createNotificationChannel(channel)

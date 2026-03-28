@@ -26,8 +26,6 @@ class RefWatcher(
 ): Application.ActivityLifecycleCallbacks, FragmentManager.FragmentLifecycleCallbacks()
 {
 
-
-
     private val referenceQueue = ReferenceQueue<Any>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
