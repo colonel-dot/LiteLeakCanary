@@ -2,6 +2,7 @@ package com.example.liteleakcanary.heap
 
 import com.example.liteleakcanary.model.LeakInfo
 import com.example.liteleakcanary.model.LeakType
+import com.example.liteleakcanary.shark.LiteLeakingObjectFinder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import shark.AndroidObjectInspectors
@@ -29,7 +30,7 @@ class HeapDumpAnalyzer {
                 heapAnalyzer.analyze(
                     heapDumpFile = heapDumpFile,
                     graph = heapGraph,
-                    leakingObjectFinder = KeyedWeakReferenceFinder, //可能泄露的对象，判断怎么漏的，找到引用链
+                    leakingObjectFinder = LiteLeakingObjectFinder(), //可能泄露的对象，判断怎么漏的，找到引用链
                     referenceMatchers = AndroidReferenceMatchers.appDefaults, //忽略加泄露
                     computeRetainedHeapSize = true, //计算retained size，即可以释放的内存
                     objectInspectors = AndroidObjectInspectors.appDefaults, //根据对象状态判断是否泄漏
