@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -15,13 +16,15 @@ import androidx.core.content.getSystemService
 import com.example.liteleakcanary.R
 import com.example.liteleakcanary.model.LeakInfo
 
+private const val TAG = "LeakNotifier"
+
 object LeakNotifier {
 
     private const val CHANNEL_ID = "leak_canary_channel"
     private const val NOTIFICATION_ID = 1001
 
     fun notify(context: Context, leakInfo: LeakInfo) {
-
+        Log.d(TAG, "notify: 马上要发内存泄露的通知了")
         if (Build.VERSION.SDK_INT >= 33) {
             val granted = context.checkSelfPermission(
                 android.Manifest.permission.POST_NOTIFICATIONS
@@ -70,7 +73,7 @@ object LeakNotifier {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "内存泄漏检测",
-                NotificationManager.IMPORTANCE_DEFAULT
+                NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "检测到的内存泄漏"
             }

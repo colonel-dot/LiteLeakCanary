@@ -8,12 +8,11 @@ class LiteLeakCanary {
 
     companion object{
         lateinit var refWatcher : RefWatcher
-        private fun installWatcher(application: Application, config: LeakConfig = LeakConfig.default(application)) {
+
+        fun install(application: Application, config: LeakConfig = LeakConfig.default(application)) {
             refWatcher = RefWatcher(config)
             application.registerActivityLifecycleCallbacks(refWatcher)
         }
 
-
     }
-
 }

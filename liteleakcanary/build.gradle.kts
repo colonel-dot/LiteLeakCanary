@@ -40,7 +40,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.lifecycle:lifecycle-common:2.6.2")
-    implementation("androidx.process:process:1.0.1") // 子进程分析（可选）
 
     implementation("com.squareup.leakcanary:shark:2.12")
     implementation("com.squareup.leakcanary:shark-android:2.12")

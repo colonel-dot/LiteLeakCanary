@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="16dp"
+    android:background="#E3F2FD">
+
+    <TextView
+        android:id="@+id/tv_fragment_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="泄漏测试Fragment"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="16dp" />
+
+    <TextView
+        android:id="@+id/tv_fragment_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="这是一个用于演示Fragment内存泄漏的示例。\n\n点击此处触发泄漏事件。\n\n这个Fragment被静态列表持有，即使Fragment被销毁也不会被回收。"
+        android:textSize="14sp"
+        android:padding="12dp"
+        android:background="#FFFFFF"
+        android:layout_marginBottom="16dp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="泄漏机制：\n1. 静态列表持有Fragment引用\n2. 未取消注册的点击监听器\n3. 后台线程持有Fragment引用"
+        android:textSize="12sp"
+        android:textColor="#666666" />
+
+</LinearLayout>

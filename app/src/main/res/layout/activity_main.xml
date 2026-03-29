@@ -1,19 +1,98 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="16dp"
     tools:context=".MainActivity">
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Hello World!"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        android:text="内存泄漏测试用例"
+        android:textSize="20sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="24dp" />
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+    <Button
+        android:id="@+id/btn_static_leak"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="1. 静态引用泄漏"
+        android:layout_marginBottom="8dp" />
+
+    <Button
+        android:id="@+id/btn_inner_class_leak"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="2. 匿名内部类泄漏"
+        android:layout_marginBottom="8dp" />
+
+    <Button
+        android:id="@+id/btn_singleton_leak"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="3. 单例持有Context泄漏"
+        android:layout_marginBottom="8dp" />
+
+    <Button
+        android:id="@+id/btn_thread_leak"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="4. 线程泄漏"
+        android:layout_marginBottom="8dp" />
+
+    <Button
+        android:id="@+id/btn_handler_leak"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="5. Handler泄漏"
+        android:layout_marginBottom="8dp" />
+
+    <Button
+        android:id="@+id/btn_collection_leak"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="6. 集合未清理泄漏"
+        android:layout_marginBottom="8dp" />
+
+    <Button
+        android:id="@+id/btn_activity_leak"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="7. 活动生命周期泄漏"
+        android:layout_marginBottom="8dp" />
+
+    <Button
+        android:id="@+id/btn_fragment_leak"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="8. 碎片内存泄漏"
+        android:layout_marginBottom="8dp" />
+
+    <FrameLayout
+        android:id="@+id/fragment_container"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginBottom="8dp" />
+
+    <Button
+        android:id="@+id/btn_clear_leaks"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="清除所有泄漏引用"
+        android:layout_marginTop="16dp"
+        android:backgroundTint="#4CAF50" />
+
+    <TextView
+        android:id="@+id/tv_status"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="状态：等待操作"
+        android:textSize="14sp" />
+
+</LinearLayout>

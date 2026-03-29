@@ -9,12 +9,14 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
 import com.example.liteleakcanary.config.LeakConfig
+import com.example.liteleakcanary.heap.HeapDumpAnalyzer
+import com.example.liteleakcanary.heap.HeapDumper
 import com.example.liteleakcanary.model.WatchedWeakReference
+import com.example.liteleakcanary.notify.LeakNotifier
 import kotlinx.coroutines.*
 import java.lang.ref.ReferenceQueue
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
-
 
 private const val TAG = "RefWatcher"
 
@@ -25,38 +27,29 @@ class RefWatcher(private val config: LeakConfig) :
     private val referenceQueue = ReferenceQueue<Any>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    // 所有正在被观察的引用
+    val heapDumper = HeapDumper(config)
+    val heapDumperAnalyzer = HeapDumpAnalyzer()
+
     private val watchedReferences = ConcurrentHashMap<String, WatchedWeakReference>()
-
-    private var isAppInBack: Boolean = false
-    private var lastGcTime: Long = 0L
-
-    @Volatile
+    private var isAppInBack = false
+    private var lastGcTime = 0L
     private var isCheckingScheduled = false
-
     private var startedActivityCount = 0
 
-
-    /**
-     * 开始监控一个对象
-     */
-    fun watch(obj: Any, tag: String = "") {
+    fun watch(obj: Any) {
         val key = UUID.randomUUID().toString()
-        val className = obj.javaClass.name
-
-        val reference = WatchedWeakReference(
+        val ref = WatchedWeakReference(
             key = key,
             referent = obj,
-            className = className,
+            className = obj.javaClass.name,
             timestamp = System.currentTimeMillis(),
             queue = referenceQueue
         )
-
-        watchedReferences[key] = reference
-        println("开始监控: $className (key: $key)")
+        watchedReferences[key] = ref
     }
 
     private fun scheduleLeakCheck() {
+        Log.d(TAG, "scheduleLeakCheck: 要进一步检测泄露了")
         if (isCheckingScheduled) return
         isCheckingScheduled = true
 
@@ -67,93 +60,100 @@ class RefWatcher(private val config: LeakConfig) :
         }
     }
 
-    private fun performLeakCheck() {
-        // 第一次清理，同步 ReferenceQueue，移除已经被回收的对象
+    private suspend fun performLeakCheck() {
         removeWeaklyReachableObjects()
 
-        // 检查是否需要触发强制 GC
-        if (shouldTriggerGc()) {
+        /*if (shouldTriggerGc()) {
+            Log.d(TAG, "performLeakCheck: 要手动GC了")
             triggerGc()
-            // 第二次清理，GC 后再次同步队列
+            removeWeaklyReachableObjects()
+        }*/
+        if (true) {
+            Log.d(TAG, "performLeakCheck: 要手动GC了")
+            triggerGc()
             removeWeaklyReachableObjects()
         }
-
-        // 此时还留在 watchedReferences 里的，且超过一定时间的，判定为疑似泄漏
-        checkLeaks()
+        checkAndAnalyzeLeaks()
     }
 
+
     private fun removeWeaklyReachableObjects() {
-        Log.d(TAG, "removeWeaklyReachableObjects: 移除回收对象")
         var ref = referenceQueue.poll()
         while (ref != null) {
             if (ref is WatchedWeakReference) {
-                // 如果能从队列里 poll 出来，说明对象已正常回收
                 watchedReferences.remove(ref.key)
             }
             ref = referenceQueue.poll()
         }
     }
 
-    private fun checkLeaks() {
-        val now = System.currentTimeMillis()
-        watchedReferences.values.forEach { ref ->
-            // 如果对象在被 watch 后，经过 delay 和 GC 依然没被回收 ，且存活时间超过阈值，则上报
-            if (now - ref.timestamp >= config.watchDelayMillis) {
-                // 这里还可以进一步调用 ref.get()，如果返回 null 说明刚被回收还没进队列
-                if (ref.get() != null) {
-
-                }
-            }
+    private suspend fun checkAndAnalyzeLeaks() {
+        Log.d(TAG, "checkAndAnalyzeLeaks: 要分析堆文件了")
+        val leakingRefs = watchedReferences.values.filter {
+            System.currentTimeMillis() - it.timestamp >= config.watchDelayMillis && it.get() != null
         }
+
+        if (leakingRefs.isEmpty()) return
+
+        val dumpFile = heapDumper.dumpHeap().getOrNull() ?: return
+        Log.d(TAG, "checkAndAnalyzeLeaks: 堆文件是 $dumpFile")
+        heapDumper.cleanupOldDumps()
+
+        leakingRefs.forEach { ref ->
+            val result = heapDumperAnalyzer.analyzeHeapDump(dumpFile, ref.className)
+            Log.d(TAG, "checkAndAnalyzeLeaks: 这里的result是$result")
+            result.getOrNull()?.let { leakInfo ->
+                LeakNotifier.notify(config.context, leakInfo)
+            }
+            watchedReferences.remove(ref.key)
+        }
+
     }
 
     private fun shouldTriggerGc(): Boolean {
         if (watchedReferences.isEmpty()) return false
         if (isAppInBack) return true
-
         val now = System.currentTimeMillis()
         return watchedReferences.size >= config.retainedVisibleThreshold &&
-                (now - lastGcTime > config.GC_THROTTLE_MS)
+                now - lastGcTime > config.GC_THROTTLE_MS
     }
 
-
-    private fun triggerGc() {
+    private suspend fun triggerGc() {
         repeat(2) {
             Runtime.getRuntime().gc()
             System.runFinalization()
-            Thread.sleep(100)
+            delay(100)
         }
-        Log.d(TAG, "triggerGc: 强制触发了GC")
         lastGcTime = System.currentTimeMillis()
     }
 
+    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+        Log.d(TAG, "onActivityCreated: 监听到了一个活动启动了")
+        if (activity is FragmentActivity) {
+            activity.supportFragmentManager.registerFragmentLifecycleCallbacks(this, true)
+        }
+    }
 
     override fun onActivityDestroyed(activity: Activity) {
+        Log.d(TAG, "onActivityDestroyed: 监听到活动销毁了")
         if (config.enableActivityDetection) {
             watch(activity)
         }
         scheduleLeakCheck()
     }
 
-    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
-        if (config.enableActivityDetection) {
-            if (activity is FragmentActivity) {
-                activity.supportFragmentManager.registerFragmentLifecycleCallbacks(this, true)
-            }
-        }
-    }
-
     override fun onFragmentDestroyed(fm: FragmentManager, f: Fragment) {
+        Log.d(TAG, "onFragmentDestroyed: 监听到碎片销毁了")
         watch(f)
         scheduleLeakCheck()
     }
 
-    override fun onActivityStarted(p0: Activity) {
+    override fun onActivityStarted(a: Activity) {
+        Log.d(TAG, "onActivityStarted: 活动加一个")
         startedActivityCount++
-        isAppInBack = false
+        isAppInBack = false 
     }
-
-    override fun onActivityStopped(p0: Activity) {
+    override fun onActivityStopped(a: Activity) {
         startedActivityCount--
         if (startedActivityCount == 0) {
             isAppInBack = true
@@ -161,7 +161,12 @@ class RefWatcher(private val config: LeakConfig) :
         }
     }
 
-    override fun onActivityResumed(p0: Activity) {}
-    override fun onActivityPaused(p0: Activity) {}
-    override fun onActivitySaveInstanceState(p0: Activity, p1: Bundle) {}
+    override fun onFragmentAttached(fm: FragmentManager, f: Fragment, context: Context) {
+        super.onFragmentAttached(fm, f, context)
+        Log.d(TAG, "onFragmentAttached: 监听到了一个碎片创建了")
+    }
+
+    override fun onActivityResumed(a: Activity) {}
+    override fun onActivityPaused(a: Activity) {}
+    override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
 }

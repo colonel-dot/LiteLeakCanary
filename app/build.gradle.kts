@@ -4,13 +4,12 @@ plugins {
 }
 
 android {
-    namespace = "com.example.liteleakcanary"
-    compileSdk = 35
+    namespace = "com.example.debug_m"
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.example.liteleakcanary"
         minSdk = 26
-        targetSdk = 35
         versionCode = 1
         versionName = "1.0"
 
@@ -42,6 +41,7 @@ dependencies {
     implementation(libs.material)
     implementation(libs.androidx.activity)
     implementation(libs.androidx.constraintlayout)
+    implementation(project(":liteleakcanary"))
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
