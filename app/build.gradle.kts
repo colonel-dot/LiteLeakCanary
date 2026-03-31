@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.debug_m"
+    namespace = "com.example.debug"
     compileSdk = 36
 
     defaultConfig {

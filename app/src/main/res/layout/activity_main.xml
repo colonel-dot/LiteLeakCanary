@@ -72,6 +72,13 @@
         android:text="8. 碎片内存泄漏"
         android:layout_marginBottom="8dp" />
 
+    <Button
+        android:id="@+id/btn_service_leak"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="9. Service内存泄漏"
+        android:layout_marginBottom="8dp" />
+
     <FrameLayout
         android:id="@+id/fragment_container"
         android:layout_width="match_parent"

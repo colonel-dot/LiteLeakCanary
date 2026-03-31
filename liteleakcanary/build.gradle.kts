@@ -54,6 +54,9 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     implementation("com.google.android.material:material:1.11.0") // 通知/UI
 
+    // Service监控相关依赖
+    implementation("com.github.tiann:FreeReflection:3.1.0")
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)

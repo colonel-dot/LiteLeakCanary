@@ -19,5 +19,6 @@ enum class LeakType {
     ACTIVITY,
     FRAGMENT,
     VIEW,
+    SERVICE,
     OTHER
 }

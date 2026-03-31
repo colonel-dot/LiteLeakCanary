@@ -11,6 +11,7 @@ import androidx.fragment.app.FragmentManager
 import com.example.liteleakcanary.config.LeakConfig
 import com.example.liteleakcanary.heap.HeapDumpAnalyzer
 import com.example.liteleakcanary.heap.HeapDumper
+import com.example.liteleakcanary.model.LeakType
 import com.example.liteleakcanary.model.WatchedWeakReference
 import com.example.liteleakcanary.notify.LeakNotifier
 import kotlinx.coroutines.*
@@ -48,7 +49,7 @@ class RefWatcher(private val config: LeakConfig) :
         watchedReferences[key] = ref
     }
 
-    private fun scheduleLeakCheck() {
+    internal fun scheduleLeakCheck() {
         Log.d(TAG, "scheduleLeakCheck: 要进一步检测泄露了")
         if (isCheckingScheduled) return
         isCheckingScheduled = true
@@ -146,6 +147,15 @@ class RefWatcher(private val config: LeakConfig) :
         Log.d(TAG, "onFragmentDestroyed: 监听到碎片销毁了")
         watch(f)
         scheduleLeakCheck()
+    }
+
+    override fun onFragmentViewDestroyed(fm: FragmentManager, f: Fragment) {
+        val view = f.view
+        if (view != null) {
+            Log.d(TAG, "Fragment View destroyed")
+            watch(view)
+            scheduleLeakCheck()
+        }
     }
 
     override fun onActivityStarted(a: Activity) {

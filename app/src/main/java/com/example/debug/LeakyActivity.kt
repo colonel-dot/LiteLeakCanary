@@ -1,4 +1,4 @@
-package com.example.debug_m
+package com.example.debug
 
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity

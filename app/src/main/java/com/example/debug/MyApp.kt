@@ -1,4 +1,4 @@
-package com.example.debug_m
+package com.example.debug
 
 import android.app.Application
 import com.example.liteleakcanary.core.LiteLeakCanary

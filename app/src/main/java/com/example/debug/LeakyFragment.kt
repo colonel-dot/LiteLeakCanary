@@ -1,4 +1,4 @@
-package com.example.debug_m
+package com.example.debug
 
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.fragment.app.Fragment
+import com.example.debug_m.R
 
 /**
  * 用于演示Fragment内存泄漏的示例Fragment

@@ -1,6 +1,7 @@
-package com.example.debug_m
+package com.example.debug
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -13,9 +14,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.example.liteleakcanary.core.LiteLeakCanary
 import com.example.liteleakcanary.core.RefWatcher
-import com.example.debug_m.R
-import com.example.debug_m.LeakyFragment
-import java.lang.ref.WeakReference
+import com.example.debug.R
 import java.util.*
 import kotlin.concurrent.thread
 
@@ -40,6 +39,7 @@ class MainActivity : AppCompatActivity() {
         private val leakedThreads = mutableListOf<Thread>()
         private val leakedListeners = mutableListOf<SomeListener>()
         private val leakedFragments = mutableListOf<androidx.fragment.app.Fragment>()
+        private val leakedServices = mutableListOf<android.app.Service>()
     }
 
     // 单例泄漏示例
@@ -104,6 +104,10 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btn_fragment_leak).setOnClickListener {
             createFragmentLeak()
+        }
+
+        findViewById<Button>(R.id.btn_service_leak).setOnClickListener {
+            createServiceLeak()
         }
 
         findViewById<Button>(R.id.btn_clear_leaks).setOnClickListener {
@@ -216,6 +220,20 @@ class MainActivity : AppCompatActivity() {
 
     }
 
+    private fun createServiceLeak() {
+        // 启动Service并创建泄漏
+        val intent = Intent(this, LeakyService::class.java)
+
+        // 启动Service，Service内部会保存自身实例到静态字段
+        startService(intent)
+
+        // 立即停止Service，但静态引用仍然持有，导致Service实例无法被回收
+        stopService(intent)
+
+        updateStatus("已创建Service内存泄漏: Service静态持有Activity引用且自身被静态持有")
+        Toast.makeText(this, "Service内存泄漏已创建", Toast.LENGTH_SHORT).show()
+    }
+
     private fun clearAllLeaks() {
         // 清除所有泄漏引用
         leakedActivity = null
@@ -231,6 +249,10 @@ class MainActivity : AppCompatActivity() {
 
         // 清除单例中的Context
         LeakySingleton.setContext(this)
+
+        // 清除Service泄漏
+        leakedServices.clear()
+        LeakyService.clearLeaks()
 
         updateStatus("已清除所有泄漏引用")
         Toast.makeText(this, "所有泄漏引用已清除", Toast.LENGTH_SHORT).show()
