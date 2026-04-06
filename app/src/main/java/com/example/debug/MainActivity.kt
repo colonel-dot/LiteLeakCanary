@@ -5,6 +5,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
+import android.util.Log
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
@@ -14,10 +16,10 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.example.liteleakcanary.core.LiteLeakCanary
 import com.example.liteleakcanary.core.RefWatcher
-import com.example.debug.R
 import java.util.*
 import kotlin.concurrent.thread
 
+private const val TAG = "MainActivity"
 
 // 用于活动生命周期泄漏的监听器接口
 interface SomeListener {
@@ -40,6 +42,13 @@ class MainActivity : AppCompatActivity() {
         private val leakedListeners = mutableListOf<SomeListener>()
         private val leakedFragments = mutableListOf<androidx.fragment.app.Fragment>()
         private val leakedServices = mutableListOf<android.app.Service>()
+    }
+
+    inner class MyHandler : Handler() {
+        override fun handleMessage(msg: Message) {
+            super.handleMessage(msg)
+            Toast.makeText(this@MainActivity, "Handler处理消息", Toast.LENGTH_SHORT).show()
+        }
     }
 
     // 单例泄漏示例
@@ -72,6 +81,7 @@ class MainActivity : AppCompatActivity() {
         setupButtonListeners()
         updateStatus("LiteLeakCanary 已初始化")
     }
+
 
     private fun setupButtonListeners() {
         findViewById<Button>(R.id.btn_static_leak).setOnClickListener {
@@ -114,6 +124,7 @@ class MainActivity : AppCompatActivity() {
             clearAllLeaks()
         }
     }
+
 
     private fun createStaticLeak() {
         // 静态字段持有Activity引用，导致Activity无法被回收

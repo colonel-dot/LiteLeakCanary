@@ -6,7 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.fragment.app.Fragment
-import com.example.debug_m.R
+import com.example.debug.R
 
 /**
  * 用于演示Fragment内存泄漏的示例Fragment
