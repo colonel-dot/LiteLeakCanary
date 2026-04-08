@@ -12,8 +12,6 @@ import com.intellij.psi.PsiMethod
 import org.jetbrains.uast.UCallExpression
 import org.jetbrains.uast.UClass
 import org.jetbrains.uast.UElement
-import org.jetbrains.uast.UReferenceExpression
-import org.jetbrains.uast.USimpleNameReferenceExpression
 
 private const val TAG = "HandlerLeakDetector"
 
@@ -22,16 +20,6 @@ const val ISSUE_DESCRIPTION = "Handler可能导致内存泄漏"
 const val ISSUE_EXPLANATION = "Handler持有外部类引用，可能导致内存泄漏。建议使用静态内部类或弱引用来避免泄漏。"
 
 class HandlerLeakDetector: Detector(), Detector.UastScanner {
-
-    override fun visitMethodCall(context: JavaContext, node: UCallExpression, method: PsiMethod) {
-        super.visitMethodCall(context, node, method)
-        context.report(
-            ISSUE,
-            node,
-            context.getLocation(node),
-            "我的自定义 Lint 生效了！"
-        )
-    }
 
     companion object {
         val ISSUE = Issue.create(
@@ -52,6 +40,7 @@ class HandlerLeakDetector: Detector(), Detector.UastScanner {
         // 关注类定义和匿名内部类
         return listOf(
             UClass::class.java,
+            UCallExpression::class.java,
         )
     }
 
@@ -64,7 +53,7 @@ class HandlerLeakDetector: Detector(), Detector.UastScanner {
 
                 // 检查是否是 Handler 的子类
                 if (!context.evaluator.extendsClass(node, "android.os.Handler", true)) {
-                    println("检测到了Handler的子类: ${node.name}")
+                    println("检测到了非Handler的子类: ${node.name}")
                     return
                 }
 
@@ -72,7 +61,7 @@ class HandlerLeakDetector: Detector(), Detector.UastScanner {
                 val containingClass = node.containingClass ?: return
 
                 //  检查是否是静态内部类
-                // 注意：匿名内部类 node.isStatic 始终为 false
+                // 匿名内部类 node.isStatic 始终为 false
                 if (node.isStatic) {
                     return
                 }
@@ -86,6 +75,25 @@ class HandlerLeakDetector: Detector(), Detector.UastScanner {
                     "非静态内部类或匿名类 Handler 可能导致内存泄漏"
                 )
             }
+
+            override fun visitCallExpression(node: UCallExpression) {
+                val method = node.resolve() ?: return
+                if (!context.evaluator.isMemberInSubClassOf(method, "android.os.Handler", true) || !method.isConstructor) {
+                    return
+                }
+
+                // 检查参数中是否有 Lambda 或 匿名内部类作为 Callback
+                // Handler(Looper, Callback) -> 检查第二个参数
+                node.valueArguments.forEach { arg ->
+                    // 如果参数是 Lambda 且捕获了外部引用
+                    if (arg is org.jetbrains.uast.ULambdaExpression) {
+                        // 这里通常需要更复杂的逻辑来判断 Lambda 是否捕获了外部 Activity 引用
+                        // 但简单起见，只要在非静态环境下创建这种 Handler，就可以提醒
+                        context.report(ISSUE, node, context.getLocation(node), "这种 Handler 回调可能会隐式持有外部引用")
+                    }
+                }
+            }
+
         }
     }
 

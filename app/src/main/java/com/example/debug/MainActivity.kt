@@ -51,6 +51,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    val handler = Handler(Looper.getMainLooper()) {
+        Toast.makeText(this, "Handler处理消息", Toast.LENGTH_SHORT).show()
+        true
+    }
+
+    // 创建 Handler 子类的匿名 UClass + 实例化
+    val handler2 = object : Handler(Looper.getMainLooper()) {
+        override fun handleMessage(msg: Message) {
+            Toast.makeText(this@MainActivity, "Handler2处理消息", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     // 单例泄漏示例
     object LeakySingleton {
         private var context: Context? = null
@@ -84,6 +96,7 @@ class MainActivity : AppCompatActivity() {
 
 
     private fun setupButtonListeners() {
+
         findViewById<Button>(R.id.btn_static_leak).setOnClickListener {
             createStaticLeak()
         }
@@ -131,8 +144,6 @@ class MainActivity : AppCompatActivity() {
         leakedActivity = this
         updateStatus("已创建静态引用泄漏: MainActivity被静态字段持有")
         Toast.makeText(this, "静态泄漏已创建", Toast.LENGTH_SHORT).show()
-
-
     }
 
     private fun createInnerClassLeak() {
