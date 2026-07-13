@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.os.MessageQueue
 import android.util.Log
 import android.widget.Button
 import android.widget.TextView
@@ -32,6 +33,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var statusText: TextView
     private lateinit var refWatcher: RefWatcher
+
 
     // 用于制造泄漏的静态字段
     companion object {
@@ -83,6 +85,7 @@ class MainActivity : AppCompatActivity() {
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
             insets
         }
+
 
         // 初始化 LiteLeakCanary
         //LiteLeakCanary.install(application)
@@ -265,7 +268,6 @@ class MainActivity : AppCompatActivity() {
         leakedThreads.clear()
         leakedListeners.clear()
         leakedFragments.clear()
-
         // 清除Fragment的静态列表
         LeakyFragment.clearLeakedList()
 
