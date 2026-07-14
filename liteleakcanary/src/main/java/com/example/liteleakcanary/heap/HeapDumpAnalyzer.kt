@@ -85,6 +85,7 @@ class HeapDumpAnalyzer {
     private fun determineLeakType(className: String): LeakType {
         return when {
             className.contains("Activity") -> LeakType.ACTIVITY
+            className.contains("Service") -> LeakType.SERVICE
             className.contains("Fragment") -> LeakType.FRAGMENT
             className.contains("View") || className.contains("Layout") -> LeakType.VIEW
             else -> LeakType.OTHER

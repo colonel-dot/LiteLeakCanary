@@ -239,6 +239,7 @@ class MainActivity : AppCompatActivity() {
         supportFragmentManager.beginTransaction()
             .add(R.id.fragment_container, fragment, "leaky_fragment")
             .commitNow()
+        supportFragmentManager.beginTransaction().remove(fragment).commitNow()
 
         updateStatus("已创建碎片内存泄漏：静态持有Fragment引用")
         Toast.makeText(this, "碎片内存泄漏已创建", Toast.LENGTH_SHORT).show()

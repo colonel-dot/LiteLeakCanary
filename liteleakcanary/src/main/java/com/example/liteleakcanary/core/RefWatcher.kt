@@ -94,6 +94,8 @@ class RefWatcher(private val config: LeakConfig) :
             System.currentTimeMillis() - it.timestamp >= config.watchDelayMillis && it.get() != null
         }
 
+        Log.d(TAG, "checkAndAnalyzeLeaks: 泄漏引用有${leakingRefs.size}个")
+
         if (leakingRefs.isEmpty()) return
 
         val dumpFile = heapDumper.dumpHeap().getOrNull() ?: return
@@ -109,6 +111,9 @@ class RefWatcher(private val config: LeakConfig) :
             watchedReferences.remove(ref.key)
         }
 
+        val classNames: List<String> = leakingRefs.map { it.className }.distinct()
+        /*val results = heapDumperAnalyzer.analyzeHeapDump(dumpFile, classNames)
+        LeakNotifier.notify(config.context, leakInfo)*/
     }
 
     private fun shouldTriggerGc(): Boolean {
@@ -145,6 +150,11 @@ class RefWatcher(private val config: LeakConfig) :
 
     override fun onFragmentDestroyed(fm: FragmentManager, f: Fragment) {
         Log.d(TAG, "onFragmentDestroyed: 监听到碎片销毁了")
+        // 移除之前在 onFragmentViewDestroyed 中添加的 View 监控
+        // 避免 Fragment 销毁时 View + Fragment 两个条目导致重复分析堆文件
+        /*f.view?.let { view ->
+            watchedReferences.entries.removeAll { (_, ref) -> ref.get() === view }
+        }*/
         watch(f)
         scheduleLeakCheck()
     }
@@ -161,6 +171,7 @@ class RefWatcher(private val config: LeakConfig) :
     override fun onActivityStarted(a: Activity) {
         Log.d(TAG, "onActivityStarted: 活动加一个")
         startedActivityCount++
+        Log.d(TAG, "onActivityStarted: 目前活动数为 $startedActivityCount")
         isAppInBack = false 
     }
 

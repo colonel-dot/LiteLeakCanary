@@ -11,10 +11,22 @@ class LiteLeakCanary {
 
     companion object{
         lateinit var refWatcher : RefWatcher
+        private var serviceWatcher: ServiceWatcher? = null
 
         fun install(application: Application, config: LeakConfig = LeakConfig.default(application)) {
             refWatcher = RefWatcher(config)
             application.registerActivityLifecycleCallbacks(refWatcher)
+
+            // 初始化 Service 内存泄漏监控
+            if (config.enableServiceDetection) {
+                serviceWatcher = ServiceWatcher(config, refWatcher)
+                val success = serviceWatcher!!.initialize()
+                if (success) {
+                    Log.d(TAG, "Service leak detection started successfully")
+                } else {
+                    Log.w(TAG, "Service leak detection failed to start")
+                }
+            }
         }
 
          fun watch(obj: Any) {
@@ -24,6 +36,10 @@ class LiteLeakCanary {
 
         fun scheduleLeakCheck() {
             refWatcher.scheduleLeakCheck()
+        }
+
+        fun stopServiceWatcher() {
+            serviceWatcher?.stop()
         }
     }
 }

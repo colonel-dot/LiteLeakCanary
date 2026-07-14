@@ -164,9 +164,7 @@ internal class ServiceWatcher(
 
         // 交给RefWatcher监控
         refWatcher.watch(service)
-
-        // 可以根据配置调整延迟时间
-        // 这里依赖RefWatcher内部的scheduleLeakCheck()机制
+        refWatcher.scheduleLeakCheck()
     }
 
     /**
