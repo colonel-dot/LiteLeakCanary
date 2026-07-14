@@ -64,16 +64,16 @@ class RefWatcher(private val config: LeakConfig) :
     private suspend fun performLeakCheck() {
         removeWeaklyReachableObjects()
 
-        /*if (shouldTriggerGc()) {
-            Log.d(TAG, "performLeakCheck: 要手动GC了")
-            triggerGc()
-            removeWeaklyReachableObjects()
-        }*/
-        if (true) {
+        if (shouldTriggerGc()) {
             Log.d(TAG, "performLeakCheck: 要手动GC了")
             triggerGc()
             removeWeaklyReachableObjects()
         }
+        /* if (true) {
+            Log.d(TAG, "performLeakCheck: 要手动GC了")
+            triggerGc()
+            removeWeaklyReachableObjects()
+        } */
         checkAndAnalyzeLeaks()
     }
 
@@ -163,6 +163,7 @@ class RefWatcher(private val config: LeakConfig) :
         startedActivityCount++
         isAppInBack = false 
     }
+
     override fun onActivityStopped(a: Activity) {
         startedActivityCount--
         if (startedActivityCount == 0) {
