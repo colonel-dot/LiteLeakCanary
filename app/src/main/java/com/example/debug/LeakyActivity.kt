@@ -15,7 +15,7 @@ class LeakActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(android.R.layout.simple_list_item_1)
+        setContentView(R.layout.activity_leaky)
 
         // 自己加入静态列表，活动销毁时泄漏
         leakedActivities.add(this)

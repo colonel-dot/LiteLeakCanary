@@ -10,7 +10,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="这是一个正常的Activity，不会造成内存泄漏"
+        android:text="这是一个正常的Activity，不会造成内存泄漏，正常返回即可。"
         android:gravity="center"
         android:textSize="18sp"
         app:layout_constraintTop_toTopOf="parent"

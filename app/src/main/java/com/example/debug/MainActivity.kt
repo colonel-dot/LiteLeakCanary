@@ -275,8 +275,6 @@ class MainActivity : AppCompatActivity() {
         leakedThreads.clear()
         leakedListeners.clear()
         leakedFragments.clear()
-        // 清除Fragment的静态列表
-        LeakyFragment.clearLeakedList()
 
         // 清除单例中的Context
         LeakySingleton.setContext(this)

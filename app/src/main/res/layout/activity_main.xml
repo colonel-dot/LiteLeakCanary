@@ -1,112 +1,185 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="16dp"
+    android:fillViewport="true"
     tools:context=".MainActivity">
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="内存泄漏测试用例"
-        android:textSize="20sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="24dp" />
-
-    <Button
-        android:id="@+id/btn_static_leak"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="1. 静态引用泄漏"
-        android:layout_marginBottom="8dp" />
+        android:orientation="vertical"
+        android:padding="16dp">
 
-    <Button
-        android:id="@+id/btn_inner_class_leak"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="2. 匿名内部类泄漏"
-        android:layout_marginBottom="8dp" />
+        <!-- 标题 -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="内存泄漏测试用例"
+            android:textAppearance="?attr/textAppearanceHeadlineSmall"
+            android:layout_marginBottom="4dp" />
 
-    <Button
-        android:id="@+id/btn_singleton_leak"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="3. 单例持有Context泄漏"
-        android:layout_marginBottom="8dp" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="点击下方按钮触发各类泄漏场景，用于验证 LiteLeakCanary 监测能力"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:layout_marginBottom="20dp" />
 
-    <Button
-        android:id="@+id/btn_thread_leak"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="4. 线程泄漏"
-        android:layout_marginBottom="8dp" />
+        <!-- 分割线 -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="?attr/colorOutlineVariant"
+            android:layout_marginBottom="16dp" />
 
-    <Button
-        android:id="@+id/btn_handler_leak"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="5. Handler泄漏"
-        android:layout_marginBottom="8dp" />
+        <!-- 泄漏场景按钮组 -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="泄漏场景"
+            android:textAppearance="?attr/textAppearanceLabelMedium"
+            android:textColor="?attr/colorPrimary"
+            android:layout_marginBottom="8dp" />
 
-    <Button
-        android:id="@+id/btn_collection_leak"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="6. 集合未清理泄漏"
-        android:layout_marginBottom="8dp" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_static_leak"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="静态引用泄漏"
+            android:layout_marginBottom="8dp" />
 
-    <Button
-        android:id="@+id/btn_activity_leak"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="7. 活动生命周期泄漏"
-        android:layout_marginBottom="8dp" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_inner_class_leak"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="匿名内部类泄漏"
+            android:layout_marginBottom="8dp" />
 
-    <Button
-        android:id="@+id/btn_fragment_leak"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="8. 碎片内存泄漏"
-        android:layout_marginBottom="8dp" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_singleton_leak"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="单例持有 Context 泄漏"
+            android:layout_marginBottom="8dp" />
 
-    <Button
-        android:id="@+id/btn_service_leak"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="9. Service内存泄漏"
-        android:layout_marginBottom="8dp" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_thread_leak"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="线程泄漏"
+            android:layout_marginBottom="8dp" />
 
-    <Button
-        android:id="@+id/btn_normal_activity"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="10.生成一个正常的Activity"
-        android:layout_marginBottom="8dp"/>
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_handler_leak"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Handler 泄漏"
+            android:layout_marginBottom="8dp" />
 
-    <FrameLayout
-        android:id="@+id/fragment_container"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:layout_marginBottom="8dp" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_collection_leak"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="集合未清理泄漏"
+            android:layout_marginBottom="8dp" />
 
-    <Button
-        android:id="@+id/btn_clear_leaks"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="清除所有泄漏引用"
-        android:layout_marginTop="16dp"
-        android:backgroundTint="#4CAF50" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_activity_leak"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Activity 生命周期泄漏"
+            android:layout_marginBottom="8dp" />
 
-    <TextView
-        android:id="@+id/tv_status"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:text="状态：等待操作"
-        android:textSize="14sp" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_fragment_leak"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Fragment 内存泄漏"
+            android:layout_marginBottom="8dp" />
 
-</LinearLayout>
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_service_leak"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Service 内存泄漏"
+            android:layout_marginBottom="16dp" />
+
+        <!-- 分割线 -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="?attr/colorOutlineVariant"
+            android:layout_marginBottom="16dp" />
+
+        <!-- 其他操作 -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="其他操作"
+            android:textAppearance="?attr/textAppearanceLabelMedium"
+            android:textColor="?attr/colorPrimary"
+            android:layout_marginBottom="8dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_normal_activity"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="启动正常 Activity"
+            android:layout_marginBottom="12dp" />
+
+        <FrameLayout
+            android:id="@+id/fragment_container"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:minHeight="48dp"
+            android:layout_marginBottom="12dp" />
+
+        <!-- 状态卡片 -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            app:cardElevation="1dp"
+            app:cardCornerRadius="12dp"
+            app:strokeColor="?attr/colorOutlineVariant"
+            app:strokeWidth="1dp"
+            app:cardBackgroundColor="?attr/colorSurfaceContainerLow">
+
+            <TextView
+                android:id="@+id/tv_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:padding="12dp"
+                android:text="状态：等待操作"
+                android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- 清除按钮 -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_clear_leaks"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="清除所有泄漏引用"
+            android:paddingBottom="16dp" />
+
+    </LinearLayout>
+
+</ScrollView>
