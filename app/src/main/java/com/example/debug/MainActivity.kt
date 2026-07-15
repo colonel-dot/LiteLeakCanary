@@ -6,7 +6,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
-import android.os.MessageQueue
 import android.util.Log
 import android.widget.Button
 import android.widget.TextView
@@ -17,52 +16,17 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.example.liteleakcanary.core.LiteLeakCanary
 import com.example.liteleakcanary.core.RefWatcher
-import java.util.*
-import kotlin.concurrent.thread
 
 private const val TAG = "MainActivity"
 
-// 用于活动生命周期泄漏的监听器接口
 interface SomeListener {
     fun onEvent()
 }
-
-//别忘了RefWatcher第65行的debug
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var statusText: TextView
     private lateinit var refWatcher: RefWatcher
-
-
-    // 用于制造泄漏的静态字段
-    companion object {
-        private var leakedActivity: MainActivity? = null
-        private val leakedActivities = mutableListOf<MainActivity>()
-        private val leakedHandlers = mutableListOf<Handler>()
-        private val leakedThreads = mutableListOf<Thread>()
-        private val leakedListeners = mutableListOf<SomeListener>()
-        private val leakedFragments = mutableListOf<androidx.fragment.app.Fragment>()
-    }
-
-    inner class MyHandler : Handler() {
-        override fun handleMessage(msg: Message) {
-            super.handleMessage(msg)
-            Toast.makeText(this@MainActivity, "Handler处理消息", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    val handler = Handler(Looper.getMainLooper()) {
-        Toast.makeText(this, "Handler处理消息", Toast.LENGTH_SHORT).show()
-        true
-    }
-
-    // 创建 Handler 子类的匿名 UClass + 实例化
-    val handler2 = object : Handler(Looper.getMainLooper()) {
-        override fun handleMessage(msg: Message) {
-            Toast.makeText(this@MainActivity, "Handler2处理消息", Toast.LENGTH_SHORT).show()
-        }
-    }
 
     // 单例泄漏示例
     object LeakySingleton {
@@ -73,6 +37,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         fun getContext(): Context? = context
+
+        fun clear() {
+            context = null
+        }
+    }
+
+    // 用于 Fragment 泄漏的静态字段（Fragment 泄漏仍在 MainActivity 测试）
+    companion object {
+        private val leakedFragments = mutableListOf<androidx.fragment.app.Fragment>()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,9 +58,7 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-
-        // 初始化 LiteLeakCanary
-        //LiteLeakCanary.install(application)
+        // 初始化 LiteLeakCanary（监测泄漏的逻辑仍在 MainActivity）
         refWatcher = LiteLeakCanary.refWatcher
 
         statusText = findViewById(R.id.tv_status)
@@ -98,38 +69,42 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupButtonListeners() {
 
+        // 非页面类泄漏：启动 LeakyActivity，关闭后触发泄漏检测
         findViewById<Button>(R.id.btn_static_leak).setOnClickListener {
-            createStaticLeak()
+            startLeakyActivity(LeakyActivity.MODE_STATIC)
         }
 
         findViewById<Button>(R.id.btn_inner_class_leak).setOnClickListener {
-            createInnerClassLeak()
+            startLeakyActivity(LeakyActivity.MODE_INNER_CLASS)
         }
 
         findViewById<Button>(R.id.btn_singleton_leak).setOnClickListener {
-            createSingletonLeak()
+            startLeakyActivity(LeakyActivity.MODE_SINGLETON)
         }
 
         findViewById<Button>(R.id.btn_thread_leak).setOnClickListener {
-            createThreadLeak()
+            startLeakyActivity(LeakyActivity.MODE_THREAD)
         }
 
         findViewById<Button>(R.id.btn_handler_leak).setOnClickListener {
-            createHandlerLeak()
+            startLeakyActivity(LeakyActivity.MODE_HANDLER)
         }
 
         findViewById<Button>(R.id.btn_collection_leak).setOnClickListener {
-            createCollectionLeak()
+            startLeakyActivity(LeakyActivity.MODE_COLLECTION)
         }
 
+        // Activity 生命周期泄漏：启动 LeakyActivity（默认模式）
         findViewById<Button>(R.id.btn_activity_leak).setOnClickListener {
-            createActivityLifecycleLeak()
+            startLeakyActivity(0)
         }
 
+        // Fragment 泄漏：仍在 MainActivity 中测试
         findViewById<Button>(R.id.btn_fragment_leak).setOnClickListener {
             createFragmentLeak()
         }
 
+        // Service 泄漏：仍在 MainActivity 中测试
         findViewById<Button>(R.id.btn_service_leak).setOnClickListener {
             createServiceLeak()
         }
@@ -139,146 +114,49 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btn_normal_activity).setOnClickListener {
-
-            val intent = Intent(this, NormalActivity::class.java)
-            startActivity(intent)
+            startActivity(Intent(this, NormalActivity::class.java))
         }
     }
 
-
-    private fun createStaticLeak() {
-        // 静态字段持有Activity引用，导致Activity无法被回收
-        leakedActivity = this
-        updateStatus("已创建静态引用泄漏: MainActivity被静态字段持有")
-        Toast.makeText(this, "静态泄漏已创建", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun createInnerClassLeak() {
-        // 匿名内部类持有外部类引用
-        val runnable = object : Runnable {
-            override fun run() {
-                // 内部类隐式持有外部MainActivity引用
-                val message = "内部类泄漏: ${this@MainActivity.javaClass.simpleName}"
-                runOnUiThread {
-                    Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT).show()
-                }
-            }
+    // 启动 LeakyActivity 制造泄漏
+    private fun startLeakyActivity(mode: Int) {
+        val intent = Intent(this, LeakyActivity::class.java).apply {
+            putExtra(LeakyActivity.EXTRA_LEAK_MODE, mode)
         }
-
-        // 将runnable保存到静态列表，防止被回收
-        leakedThreads.add(Thread(runnable))
-        updateStatus("已创建匿名内部类泄漏")
-        Toast.makeText(this, "内部类泄漏已创建", Toast.LENGTH_SHORT).show()
-
-    }
-
-    private fun createSingletonLeak() {
-        // 单例持有Context/Activity引用
-        LeakySingleton.setContext(this)
-        updateStatus("已创建单例泄漏: LeakySingleton持有Activity")
-        Toast.makeText(this, "单例泄漏已创建", Toast.LENGTH_SHORT).show()
-
-    }
-
-    private fun createThreadLeak() {
-        // 创建线程并持有Activity引用
-        val thread = thread(start = true) {
-            try {
-                // 线程运行时间很长，持有Activity引用
-                Thread.sleep(30000) // 30秒
-                runOnUiThread {
-                    Toast.makeText(this@MainActivity, "线程还在运行", Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: InterruptedException) {
-                e.printStackTrace()
-            }
-        }
-
-        // 保存到静态列表，防止线程被回收
-        leakedThreads.add(thread)
-        updateStatus("已创建线程泄漏: 线程持有Activity引用")
-        Toast.makeText(this, "线程泄漏已创建", Toast.LENGTH_SHORT).show()
-
-    }
-
-    private fun createHandlerLeak() {
-        // 非静态Handler持有Activity引用
-        val handler = Handler(Looper.getMainLooper()) { msg ->
-            Toast.makeText(this@MainActivity, "Handler处理消息", Toast.LENGTH_SHORT).show()
-            true
-        }
-
-        // 发送延迟消息，使Handler持续持有Activity引用
-        handler.sendEmptyMessageDelayed(0, 60000) // 60秒后
-
-        // 保存到静态列表
-        leakedHandlers.add(handler)
-        updateStatus("已创建Handler泄漏: Handler持有Activity引用")
-        Toast.makeText(this, "Handler泄漏已创建", Toast.LENGTH_SHORT).show()
-
-    }
-
-    private fun createCollectionLeak() {
-        // 集合持有Activity引用且不清理
-        leakedActivities.add(this)
-        updateStatus("已创建集合泄漏: Activity被添加到静态列表")
-        Toast.makeText(this, "集合泄漏已创建", Toast.LENGTH_SHORT).show()
-
-    }
-
-    private fun createActivityLifecycleLeak() {
-        val intent = android.content.Intent(this, LeakActivity::class.java)
         startActivity(intent)
-        statusText.text = "已创建 Activity 泄漏"
+        updateStatus("已启动 LeakyActivity，关闭后即可触发泄漏检测")
     }
 
     private fun createFragmentLeak() {
-        // 碎片内存泄漏：创建并添加Fragment，但静态持有其引用
         val fragment = LeakyFragment()
-
-        // 将Fragment添加到静态列表
         leakedFragments.add(fragment)
-
-        // 添加到Activity（实际使用中）
         supportFragmentManager.beginTransaction()
             .add(R.id.fragment_container, fragment, "leaky_fragment")
             .commitNow()
         supportFragmentManager.beginTransaction().remove(fragment).commitNow()
-
         updateStatus("已创建碎片内存泄漏：静态持有Fragment引用")
         Toast.makeText(this, "碎片内存泄漏已创建", Toast.LENGTH_SHORT).show()
-
     }
 
     private fun createServiceLeak() {
-        // 启动Service并创建泄漏
         val intent = Intent(this, LeakyService::class.java)
-
-        // 启动Service，Service内部会保存自身实例到静态字段
         startService(intent)
-
-        // 立即停止Service，但静态引用仍然持有，导致Service实例无法被回收
         stopService(intent)
-
-        updateStatus("已创建Service内存泄漏: Service静态持有Activity引用且自身被静态持有")
+        updateStatus("已创建Service内存泄漏")
         Toast.makeText(this, "Service内存泄漏已创建", Toast.LENGTH_SHORT).show()
     }
 
     private fun clearAllLeaks() {
-        // 清除所有泄漏引用
-        leakedActivity = null
-        leakedActivities.clear()
-        leakedHandlers.clear()
-        leakedThreads.forEach { it.interrupt() }
-        leakedThreads.clear()
-        leakedListeners.clear()
+        // 清除 LeakyActivity 中的所有静态引用
+        LeakyActivity.clearLeaks()
+
+        // 清除单例中的 Context
+        LeakySingleton.clear()
+
+        // 清除 Fragment 泄漏
         leakedFragments.clear()
-        // 清除Fragment的静态列表
 
-        // 清除单例中的Context
-        LeakySingleton.setContext(this)
-
-        // 清除Service泄漏
+        // 清除 Service 泄漏
         LeakyService.clearLeaks()
 
         updateStatus("已清除所有泄漏引用")

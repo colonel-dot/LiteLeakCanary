@@ -4,6 +4,7 @@
     android:layout_height="match_parent">
 
     <TextView
+        android:id="@+id/tv_hint"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:text="这是一个会造成内存泄漏的Activity，点击返回键后，LiteLeakCanary 会检测到泄漏并弹出提示。"

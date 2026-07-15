@@ -73,6 +73,26 @@ object LeakStore {
         }
     }
 
+    fun deleteById(context: Context, id: String): Boolean {
+        synchronized(lock) {
+            val current = readAllInternal(context).toMutableList()
+            val removed = current.removeAll { it.id == id }
+            if (removed) writeAllInternal(context, current)
+            return removed
+        }
+    }
+
+    fun deleteByIds(context: Context, ids: Set<String>): Int {
+        synchronized(lock) {
+            val current = readAllInternal(context).toMutableList()
+            val before = current.size
+            current.removeAll { it.id in ids }
+            val deleted = before - current.size
+            if (deleted > 0) writeAllInternal(context, current)
+            return deleted
+        }
+    }
+
     private fun readAllInternal(context: Context): List<LeakInfo> {
         val file = storeFile(context)
         if (!file.exists()) return emptyList()
