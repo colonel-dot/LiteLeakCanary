@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="leak_status_not_leaking">#4CAF50</color>
+    <color name="leak_status_unknown">#FF9800</color>
+    <color name="leak_status_leaking">#F44336</color>
+    <color name="leak_suspect_background">#FFF9C4</color>
+    <color name="leak_suspect_stroke">#FBC02D</color>
+    <color name="leak_node_default">#757575</color>
+    <color name="leak_connector">#BDBDBD</color>
+</resources>

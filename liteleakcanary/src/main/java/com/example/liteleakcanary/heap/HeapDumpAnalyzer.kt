@@ -1,6 +1,10 @@
 package com.example.liteleakcanary.heap
 
 import com.example.liteleakcanary.model.LeakInfo
+import com.example.liteleakcanary.model.LeakTraceElementModel
+import com.example.liteleakcanary.model.LeakTraceModel
+import com.example.liteleakcanary.model.LeakTraceObjectModel
+import com.example.liteleakcanary.model.LeakTraceReferenceModel
 import com.example.liteleakcanary.model.LeakType
 import com.example.liteleakcanary.shark.LiteLeakingObjectFinder
 import kotlinx.coroutines.Dispatchers
@@ -13,9 +17,13 @@ import shark.HeapAnalyzer
 import shark.HprofHeapGraph.Companion.openHeapGraph
 import shark.KeyedWeakReferenceFinder
 import shark.Leak
+import shark.LeakTrace
+import shark.LeakTraceObject
 import shark.MetadataExtractor
 import shark.OnAnalysisProgressListener
 import java.io.File
+import kotlin.math.ln
+import kotlin.math.pow
 
 class HeapDumpAnalyzer {
 
@@ -54,17 +62,17 @@ class HeapDumpAnalyzer {
                 is HeapAnalysisSuccess -> {
                     val allLeaks = analysisResult.applicationLeaks + analysisResult.libraryLeaks
 
-                    val leakInfoList = allLeaks.mapNotNull { leak ->
+                    val leakInfoList = allLeaks.mapIndexedNotNull { index, leak ->
 
                         // 每个 Leak 取第一条 LeakTrace 对应的泄漏对象
-                        val leakTrace = leak.leakTraces.firstOrNull() ?: return@mapNotNull null
+                        val leakTrace = leak.leakTraces.firstOrNull() ?: return@mapIndexedNotNull null
                         val className = leakTrace.leakingObject.className
 
                         // 只保留 RefWatcher 正在 watch 的对象
                         if (watchedClassNames.none { watched ->
                                 className == watched || className.endsWith(watched)
                             }) {
-                            return@mapNotNull null
+                            return@mapIndexedNotNull null
                         }
 
                         val leakTraces = leak.leakTraces.map { it.toString() }
@@ -73,14 +81,17 @@ class HeapDumpAnalyzer {
                             it.gcRootType.name
                         }
 
+                        val firstTrace = leak.leakTraces.firstOrNull()
+
                         LeakInfo(
-                            id = heapDumpFile.nameWithoutExtension,
+                            id = "${heapDumpFile.nameWithoutExtension}_$index",
                             timestamp = heapDumpFile.lastModified(),
                             className = className,
                             leakType = determineLeakType(className),
                             heapDumpFile = heapDumpFile,
                             leakTrace = leakTraces.joinToString("\n\n"),
                             gcRoots = gcRoots,
+                            leakTraceModel = firstTrace?.toModel(),
                             description = buildString {
                                 append("检测到内存泄漏：")
                                 append(className)
@@ -110,6 +121,44 @@ class HeapDumpAnalyzer {
             className.contains("View") || className.contains("Layout") -> LeakType.VIEW
             else -> LeakType.OTHER
         }
+    }
+
+    private fun LeakTrace.toModel(): LeakTraceModel {
+        return LeakTraceModel(
+            gcRootType = gcRootType.description,
+            elements = referencePath.mapIndexed { index, ref ->
+                LeakTraceElementModel(
+                    originObject = ref.originObject.toModel(),
+                    reference = LeakTraceReferenceModel(
+                        referenceType = ref.referenceType.name,
+                        owningClassSimpleName = ref.owningClassSimpleName,
+                        referenceDisplayName = ref.referenceDisplayName
+                    ),
+                    isSuspect = referencePathElementIsSuspect(index)
+                )
+            },
+            leakingObject = leakingObject.toModel()
+        )
+    }
+
+    private fun LeakTraceObject.toModel(): LeakTraceObjectModel {
+        return LeakTraceObjectModel(
+            className = className,
+            typeName = type.name.lowercase(java.util.Locale.US),
+            leakingStatus = leakingStatus.name,
+            leakingStatusReason = leakingStatusReason,
+            retainedHeapByteSize = retainedHeapByteSize?.let { humanReadableByteCount(it.toLong()) },
+            retainedObjectCount = retainedObjectCount,
+            labels = labels.toList()
+        )
+    }
+
+    private fun humanReadableByteCount(bytes: Long): String {
+        val unit = 1000
+        if (bytes < unit) return "$bytes B"
+        val exp = (ln(bytes.toDouble()) / ln(unit.toDouble())).toInt()
+        val pre = "kMGTPE"[exp - 1]
+        return String.format("%.1f %sB", bytes / unit.toDouble().pow(exp.toDouble()), pre)
     }
 
 }

@@ -110,8 +110,9 @@ class RefWatcher(private val config: LeakConfig) :
         val classNames = leakingRefs.map { it.className }.distinct()
         val result = heapDumperAnalyzer.analyzeHeapDump(dumpFile, classNames)
         Log.d(TAG, "checkAndAnalyzeLeaks: 这里的result是$result")
-        result.getOrNull()?.forEach { leakInfo ->
-            LeakNotifier.notify(config.context, leakInfo)
+        val leakInfos = result.getOrNull()
+        if (!leakInfos.isNullOrEmpty()) {
+            LeakNotifier.notifyAll(config.context, leakInfos)
         }
 
         // 清理所有已分析的泄漏引用

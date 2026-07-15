@@ -38,7 +38,7 @@ android {
 }
 
 dependencies {
-    debugImplementation("com.squareup.leakcanary:leakcanary-android:2.14")
+    //debugImplementation("com.squareup.leakcanary:leakcanary-android:2.14")
     implementation(project(":liteleakcanary"))
     implementation(libs.androidx.navigation.fragment.ktx)
     implementation(libs.androidx.navigation.ui.ktx)

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="leak_card_stroke_width">2dp</dimen>
+    <dimen name="leak_node_dot_size">12dp</dimen>
+    <dimen name="leak_connector_width">2dp</dimen>
+</resources>
