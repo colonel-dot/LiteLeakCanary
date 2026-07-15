@@ -43,7 +43,6 @@ class MainActivity : AppCompatActivity() {
         private val leakedThreads = mutableListOf<Thread>()
         private val leakedListeners = mutableListOf<SomeListener>()
         private val leakedFragments = mutableListOf<androidx.fragment.app.Fragment>()
-        private val leakedServices = mutableListOf<android.app.Service>()
     }
 
     inner class MyHandler : Handler() {

@@ -20,7 +20,8 @@ object LeakNotifier {
 
     private const val CHANNEL_ID = "leak_canary_channel"
     private const val NOTIFICATION_ID = 1001
-    private const val EXTRA_LEAK_ID = "leak_id"
+    private const val PREFS_NAME = "leak_notifier_prefs"
+    private const val KEY_PENDING_NOTIFY = "pending_notify"
 
     fun notify(context: Context, leakInfo: LeakInfo) {
         notifyAll(context, listOf(leakInfo))
@@ -28,29 +29,57 @@ object LeakNotifier {
 
     /**
      * 批量推送内存泄漏通知：
-     * 1. 将本批泄漏记录持久化到 LeakStore（跨批次累计）；
-     * 2. 通知标题/正文标注当前累计检测到的内存泄漏总数；
-     * 3. 使用 InboxStyle 展示最近若干条泄漏，提升可读性；
-     * 4. 点击跳转至最新一条泄漏的详情页。
+     * 1. 先将泄漏记录持久化到 LeakStore（确保数据不丢失）
+     * 2. 检查通知权限：
+     *    - 有权限：直接发送通知
+     *    - 无权限：启动 PermissionActivity 请求授权，授权完成后回调 sendPendingNotification
+     * 3. 通知标题/正文标注当前累计检测到的内存泄漏总数
+     * 4. 点击跳转至泄漏历史列表页 LeakListActivity
      */
     fun notifyAll(context: Context, leakInfos: List<LeakInfo>) {
         if (leakInfos.isEmpty()) return
         Log.d(TAG, "notifyAll: 马上要发内存泄露的通知了，本批 ${leakInfos.size} 条")
 
-        ensureNotificationPermission(context)
+        // 1. 先持久化数据（确保即使权限申请失败，数据也不会丢失）
+        val totalCount = LeakStore.saveAll(context, leakInfos)
 
+        // 2. 检查通知权限
+        if (!hasNotificationPermission(context)) {
+            Log.d(TAG, "notifyAll: 无通知权限，启动授权页面")
+            // 无权限时启动授权页面，授权完成后会调用 sendPendingNotification
+            val intent = Intent(context, PermissionActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            context.startActivity(intent)
+            return
+        }
+
+        // 3. 有权限，直接发送通知
+        sendNotification(context, totalCount, leakInfos)
+    }
+
+    /**
+     * 权限授权完成后调用，发送待发送的通知
+     */
+    fun sendPendingNotification(context: Context) {
+        Log.d(TAG, "sendPendingNotification: 权限已授权，发送待发送通知")
+        val leaks = LeakStore.getAll(context)
+        if (leaks.isEmpty()) {
+            Log.d(TAG, "sendPendingNotification: 无泄漏记录")
+            return
+        }
+        val totalCount = leaks.size
+        val latestLeaks = leaks.sortedByDescending { it.timestamp }
+        sendNotification(context, totalCount, latestLeaks)
+    }
+
+    private fun sendNotification(context: Context, totalCount: Int, leakInfos: List<LeakInfo>) {
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         createNotificationChannel(context, notificationManager)
 
-        // 持久化 + 获取累计总数
-        val totalCount = LeakStore.saveAll(context, leakInfos)
-
-        // 选取最新一条（按时间戳最大）作为点击跳转目标
-        val latest = leakInfos.maxByOrNull { it.timestamp } ?: leakInfos.last()
-
-        val intent = Intent(context, LeakDetailActivity::class.java).apply {
-            putExtra(EXTRA_LEAK_ID, latest.id)
+        // 点击跳转至泄漏历史列表页
+        val intent = Intent(context, LeakListActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
 
@@ -60,6 +89,8 @@ object LeakNotifier {
             intent,
             PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+
+        val latest = leakInfos.first()
 
         val title = if (totalCount > 1) {
             "已检测到 $totalCount 处内存泄漏"
@@ -75,7 +106,7 @@ object LeakNotifier {
         }
 
         val inboxStyle = NotificationCompat.InboxStyle()
-            .setSummaryText("累计 $totalCount 处泄漏 · 本批新增 ${leakInfos.size} 处")
+            .setSummaryText("累计 $totalCount 处泄漏")
             .setBigContentTitle(title)
 
         LeakStore.getAll(context)
@@ -99,20 +130,18 @@ object LeakNotifier {
             .build()
 
         notificationManager.notify(NOTIFICATION_ID, notification)
+        Log.d(TAG, "sendNotification: 通知已发送")
     }
 
-    private fun ensureNotificationPermission(context: Context) {
-        if (Build.VERSION.SDK_INT >= 33) {
-            val granted = context.checkSelfPermission(
-                android.Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-
-            if (!granted) {
-                val intent = Intent(context, PermissionActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-                context.startActivity(intent)
-            }
+    /**
+     * 检查是否拥有通知权限
+     * Android 13+ 需要 POST_NOTIFICATIONS 权限
+     */
+    fun hasNotificationPermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= 33) {
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
         }
     }
 
