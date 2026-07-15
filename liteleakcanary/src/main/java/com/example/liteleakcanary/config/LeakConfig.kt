@@ -13,11 +13,7 @@ data class LeakConfig(
     val retainedVisibleThreshold: Int = 5, //达到该数量后才进行GC
     val GC_THROTTLE_MS: Long = 5_000L, //等待GC的时间
     val enableFragmentDetection: Boolean = true,
-    val enableActivityDetection: Boolean = true,
-    // Service监控配置
-    val enableServiceDetection: Boolean = true,
-    val serviceWatchDelayMillis: Long = 3000, // Service监控的延迟时间
-    val serviceDetectionStrategy: ServiceDetectionStrategy = ServiceDetectionStrategy.HOOK_HANDLER
+    val enableActivityDetection: Boolean = true
 ) {
     companion object {
         fun default(context: Context): LeakConfig {
@@ -31,12 +27,4 @@ data class LeakConfig(
             )
         }
     }
-}
-
-/**
- * Service检测策略
- */
-enum class ServiceDetectionStrategy {
-    HOOK_HANDLER,      // Hook Handler拦截STOP_SERVICE消息
-    LIFE_CYCLE_MONITOR // 使用ServiceConnection监控（实验性）
 }

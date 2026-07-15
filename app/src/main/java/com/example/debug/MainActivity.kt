@@ -97,7 +97,6 @@ class MainActivity : AppCompatActivity() {
         updateStatus("LiteLeakCanary 已初始化")
     }
 
-
     private fun setupButtonListeners() {
 
         findViewById<Button>(R.id.btn_static_leak).setOnClickListener {
@@ -275,12 +274,12 @@ class MainActivity : AppCompatActivity() {
         leakedThreads.clear()
         leakedListeners.clear()
         leakedFragments.clear()
+        // 清除Fragment的静态列表
 
         // 清除单例中的Context
         LeakySingleton.setContext(this)
 
         // 清除Service泄漏
-        leakedServices.clear()
         LeakyService.clearLeaks()
 
         updateStatus("已清除所有泄漏引用")

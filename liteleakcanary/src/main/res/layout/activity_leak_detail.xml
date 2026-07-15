@@ -7,4 +7,10 @@
     android:layout_height="match_parent"
     tools:context=".notify.LeakDetailActivity">
 
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:text="这是泄漏详情面板"
+        />
+
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -6,7 +6,8 @@
     <application>
         <activity
             android:name=".notify.PermissionActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity
             android:name=".notify.LeakDetailActivity"
             android:exported="false" />
