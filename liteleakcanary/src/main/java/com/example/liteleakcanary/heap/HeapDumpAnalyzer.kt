@@ -12,72 +12,92 @@ import shark.HeapAnalysisSuccess
 import shark.HeapAnalyzer
 import shark.HprofHeapGraph.Companion.openHeapGraph
 import shark.KeyedWeakReferenceFinder
+import shark.Leak
 import shark.MetadataExtractor
 import shark.OnAnalysisProgressListener
 import java.io.File
 
 class HeapDumpAnalyzer {
 
+    /**
+     * 一次性分析堆转储文件，找出所有泄漏对象，按 className 分组返回 LeakInfo 列表。
+     * 相比逐个分析每个泄漏组件，避免了重复打开和解析 .hprof 文件的性能浪费。
+     *
+     * @param heapDumpFile 堆转储文件
+     * @param watchedClassNames 被监控的类名列表，用于过滤和匹配泄漏结果
+     * @return 每个泄漏类对应一个 LeakInfo（同类多个实例的泄漏链会合并）
+     */
     suspend fun analyzeHeapDump(
         heapDumpFile: File,
-        watchedClassName: String
-    ) : Result<LeakInfo> = withContext(Dispatchers.IO) {
+        watchedClassNames: List<String>
+    ): Result<List<LeakInfo>> = withContext(Dispatchers.IO) {
         try {
-            //不监听分析进度
             val heapAnalyzer = HeapAnalyzer(OnAnalysisProgressListener.NO_OP)
 
             val analysisResult = heapDumpFile.openHeapGraph().use { heapGraph ->
                 heapAnalyzer.analyze(
                     heapDumpFile = heapDumpFile,
                     graph = heapGraph,
-                    leakingObjectFinder = LiteLeakingObjectFinder(), //可能泄露的对象，判断怎么漏的，找到引用链
-                    referenceMatchers = AndroidReferenceMatchers.appDefaults, //忽略加泄露
-                    computeRetainedHeapSize = true, //计算retained size，即可以释放的内存
-                    objectInspectors = AndroidObjectInspectors.appDefaults, //根据对象状态判断是否泄漏
-                    metadataExtractor = MetadataExtractor.NO_OP //提取额外信息
+                    leakingObjectFinder = LiteLeakingObjectFinder(),
+                    referenceMatchers = AndroidReferenceMatchers.appDefaults,
+                    computeRetainedHeapSize = true,
+                    objectInspectors = AndroidObjectInspectors.appDefaults,
+                    metadataExtractor = MetadataExtractor.NO_OP
                 )
             }
 
-            val leakTraces = mutableListOf<String>()
-            val gcRoots = mutableListOf<String>()
-
-            when(analysisResult) {
-                is HeapAnalysisSuccess -> {
-                    //找到所有泄漏
-                    val allLeaks = analysisResult.applicationLeaks + analysisResult.libraryLeaks
-                    allLeaks.forEach { leak ->
-                        leak.leakTraces.forEach { trace ->
-                            leakTraces.add(trace.toString())
-                            gcRoots.add(trace.gcRootType.name)
-                        }
-                    }
-                }
+            when (analysisResult) {
                 is HeapAnalysisFailure -> {
                     return@withContext Result.failure(analysisResult.exception)
                 }
-            }
 
-            val leakInfo = LeakInfo(
-                id = heapDumpFile.nameWithoutExtension,
-                timestamp = heapDumpFile.lastModified(),
-                className = watchedClassName,
-                leakType = determineLeakType(watchedClassName),
-                heapDumpFile = heapDumpFile,
-                leakTrace = leakTraces.joinToString("\n\n"),
-                gcRoots = gcRoots,
-                description = buildString {
-                    append("检测到内存泄漏：$watchedClassName\n\n")
-                    append("=== 泄漏链 ===\n")
-                    leakTraces.forEach {
-                        append(it).append("\n\n")
+                is HeapAnalysisSuccess -> {
+                    val allLeaks = analysisResult.applicationLeaks + analysisResult.libraryLeaks
+
+                    val leakInfoList = allLeaks.mapNotNull { leak ->
+
+                        // 每个 Leak 取第一条 LeakTrace 对应的泄漏对象
+                        val leakTrace = leak.leakTraces.firstOrNull() ?: return@mapNotNull null
+                        val className = leakTrace.leakingObject.className
+
+                        // 只保留 RefWatcher 正在 watch 的对象
+                        if (watchedClassNames.none { watched ->
+                                className == watched || className.endsWith(watched)
+                            }) {
+                            return@mapNotNull null
+                        }
+
+                        val leakTraces = leak.leakTraces.map { it.toString() }
+
+                        val gcRoots = leak.leakTraces.map {
+                            it.gcRootType.name
+                        }
+
+                        LeakInfo(
+                            id = heapDumpFile.nameWithoutExtension,
+                            timestamp = heapDumpFile.lastModified(),
+                            className = className,
+                            leakType = determineLeakType(className),
+                            heapDumpFile = heapDumpFile,
+                            leakTrace = leakTraces.joinToString("\n\n"),
+                            gcRoots = gcRoots,
+                            description = buildString {
+                                append("检测到内存泄漏：")
+                                append(className)
+                                append("\n\n=== 泄漏链 ===\n")
+
+                                leakTraces.forEach {
+                                    append(it)
+                                    append("\n\n")
+                                }
+                            }
+                        )
                     }
+
+                    Result.success(leakInfoList)
                 }
-            )
-
-            Result.success(leakInfo)
-
-        }
-        catch (e: Exception) {
+            }
+        } catch (e: Exception) {
             Result.failure(e)
         }
     }

@@ -139,6 +139,12 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btn_clear_leaks).setOnClickListener {
             clearAllLeaks()
         }
+
+        findViewById<Button>(R.id.btn_normal_activity).setOnClickListener {
+
+            val intent = Intent(this, NormalActivity::class.java)
+            startActivity(intent)
+        }
     }
 
 

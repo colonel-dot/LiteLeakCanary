@@ -64,16 +64,16 @@ class RefWatcher(private val config: LeakConfig) :
     private suspend fun performLeakCheck() {
         removeWeaklyReachableObjects()
 
-        if (shouldTriggerGc()) {
+        /*if (shouldTriggerGc()) {
+            Log.d(TAG, "performLeakCheck: 要手动GC了")
+            triggerGc()
+            removeWeaklyReachableObjects()
+        }*/
+         if (true) {
             Log.d(TAG, "performLeakCheck: 要手动GC了")
             triggerGc()
             removeWeaklyReachableObjects()
         }
-        /* if (true) {
-            Log.d(TAG, "performLeakCheck: 要手动GC了")
-            triggerGc()
-            removeWeaklyReachableObjects()
-        } */
         checkAndAnalyzeLeaks()
     }
 
@@ -83,6 +83,7 @@ class RefWatcher(private val config: LeakConfig) :
         while (ref != null) {
             if (ref is WatchedWeakReference) {
                 watchedReferences.remove(ref.key)
+
             }
             ref = referenceQueue.poll()
         }
@@ -94,26 +95,29 @@ class RefWatcher(private val config: LeakConfig) :
             System.currentTimeMillis() - it.timestamp >= config.watchDelayMillis && it.get() != null
         }
 
-        Log.d(TAG, "checkAndAnalyzeLeaks: 泄漏引用有${leakingRefs.size}个")
+        Log.d(TAG, "checkAndAnalyzeLeaks: 泄漏引用有${leakingRefs.size}个，是${leakingRefs.map { it.className }}")
 
-        if (leakingRefs.isEmpty()) return
+        if (leakingRefs.isEmpty()) {
+            Log.d(TAG, "checkAndAnalyzeLeaks: 没有泄漏，不需要分析，返回")
+            return
+        }
 
         val dumpFile = heapDumper.dumpHeap().getOrNull() ?: return
         Log.d(TAG, "checkAndAnalyzeLeaks: 堆文件是 $dumpFile")
         heapDumper.cleanupOldDumps()
 
-        leakingRefs.forEach { ref ->
-            val result = heapDumperAnalyzer.analyzeHeapDump(dumpFile, ref.className)
-            Log.d(TAG, "checkAndAnalyzeLeaks: 这里的result是$result")
-            result.getOrNull()?.let { leakInfo ->
-                LeakNotifier.notify(config.context, leakInfo)
-            }
-            watchedReferences.remove(ref.key)
+        // 一次性传入所有泄漏类名，避免对同一个堆文件重复分析
+        val classNames = leakingRefs.map { it.className }.distinct()
+        val result = heapDumperAnalyzer.analyzeHeapDump(dumpFile, classNames)
+        Log.d(TAG, "checkAndAnalyzeLeaks: 这里的result是$result")
+        result.getOrNull()?.forEach { leakInfo ->
+            LeakNotifier.notify(config.context, leakInfo)
         }
 
-        val classNames: List<String> = leakingRefs.map { it.className }.distinct()
-        /*val results = heapDumperAnalyzer.analyzeHeapDump(dumpFile, classNames)
-        LeakNotifier.notify(config.context, leakInfo)*/
+        // 清理所有已分析的泄漏引用
+        leakingRefs.forEach { ref ->
+            watchedReferences.remove(ref.key)
+        }
     }
 
     private fun shouldTriggerGc(): Boolean {
