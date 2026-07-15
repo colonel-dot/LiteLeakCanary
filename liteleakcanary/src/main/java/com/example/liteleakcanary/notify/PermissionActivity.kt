@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
+import com.example.liteleakcanary.R
 
 private const val TAG = "PermissionActivity"
 
@@ -16,6 +17,7 @@ class PermissionActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_permission)
 
         Log.d(TAG, "onCreate: 开始请求通知权限")
 

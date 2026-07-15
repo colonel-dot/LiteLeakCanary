@@ -92,20 +92,15 @@ object LeakNotifier {
 
         val latest = leakInfos.first()
 
-        val title = if (totalCount > 1) {
-            "已检测到 $totalCount 处内存泄漏"
-        } else {
-            "检测到内存泄漏"
-        }
+        val title = "已检测到内存泄漏"
 
         val contentText = buildString {
-            append("最新: ")
             append(leakTypeLabel(latest.leakType))
             append(" - ")
             append(simpleClassName(latest.className))
         }
 
-        val inboxStyle = NotificationCompat.InboxStyle()
+        /*val inboxStyle = NotificationCompat.InboxStyle()
             .setSummaryText("累计 $totalCount 处泄漏")
             .setBigContentTitle(title)
 
@@ -116,14 +111,14 @@ object LeakNotifier {
                 inboxStyle.addLine(
                     "· ${leakTypeLabel(leak.leakType)} ${simpleClassName(leak.className)}"
                 )
-            }
+            }*/
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(contentText)
             .setSmallIcon(R.drawable.ic_leak)
             .setContentIntent(pendingIntent)
-            .setStyle(inboxStyle)
+            //.setStyle(inboxStyle)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ERROR)

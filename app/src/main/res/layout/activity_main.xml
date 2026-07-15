@@ -116,14 +116,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Service 内存泄漏"
-            android:layout_marginBottom="16dp" />
+            android:layout_marginBottom="12dp" />
 
         <!-- 分割线 -->
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:background="?attr/colorOutlineVariant"
-            android:layout_marginBottom="16dp" />
+            android:layout_marginBottom="12dp" />
 
         <!-- 其他操作 -->
         <TextView
@@ -142,13 +142,6 @@
             android:text="启动正常 Activity"
             android:layout_marginBottom="12dp" />
 
-        <FrameLayout
-            android:id="@+id/fragment_container"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:minHeight="48dp"
-            android:layout_marginBottom="12dp" />
 
         <!-- 状态卡片 -->
         <com.google.android.material.card.MaterialCardView
@@ -178,7 +171,16 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="清除所有泄漏引用"
-            android:paddingBottom="16dp" />
+            android:paddingBottom="12dp" />
+
+
+        <FrameLayout
+            android:id="@+id/fragment_container"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:minHeight="24dp"
+            android:layout_marginBottom="8dp" />
 
     </LinearLayout>
 
