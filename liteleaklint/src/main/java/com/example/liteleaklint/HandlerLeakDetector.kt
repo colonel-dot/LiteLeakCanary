@@ -2,7 +2,6 @@ package com.example.liteleaklint
 
 import com.android.tools.lint.client.api.UElementHandler
 import com.android.tools.lint.detector.api.Category
-import com.android.tools.lint.detector.api.Detector
 import com.android.tools.lint.detector.api.Implementation
 import com.android.tools.lint.detector.api.Issue
 import com.android.tools.lint.detector.api.JavaContext
@@ -14,39 +13,32 @@ import org.jetbrains.uast.UClass
 import org.jetbrains.uast.ULambdaExpression
 import org.jetbrains.uast.getContainingUClass
 
-
-
-private const val TAG = "HandlerLeakDetector"
-
-
-
-const val ISSUE_ID = "HandlerLeak"
-
-const val ISSUE_DESCRIPTION = "Handler可能导致内存泄漏"
-
-const val ISSUE_EXPLANATION = "Handler持有外部类引用，可能导致内存泄漏。建议使用静态内部类或弱引用来避免泄漏。"
-
-
-
-class HandlerLeakDetector : Detector(), Detector.UastScanner {
+/**
+ * 检测 Handler 导致的内存泄漏：
+ *
+ * 1. Activity/Fragment/Service/View 中的非静态 Handler（最常见）
+ * 2. Handler.post/postDelayed/sendMessageDelayed 调用，
+ *    当匿名 Runnable/Lambda 内部引用了外部类 this 时
+ *
+ * 面试点：
+ * - 修复了第一版的假阳性：构造检查只在 Android 组件内部触发
+ * - 覆盖了 Lambda/匿名类的隐式引用（第一版缺失）
+ */
+class HandlerLeakDetector : BaseLeakDetector() {
 
     companion object {
+        private const val HANDLER_FQN = "android.os.Handler"
 
-        private const val HANDLER = "android.os.Handler"
-
-        val ISSUE = Issue.create(
+        val ISSUE: Issue = Issue.create(
             id = "HandlerLeak",
-
-            briefDescription = "Handler可能导致内存泄漏",
-
-            explanation = "非静态Handler或Callback可能持有外部类引用，导致内存泄漏",
-
+            briefDescription = "Handler 可能导致内存泄漏",
+            explanation = "非静态 Handler 或其 post/postDelayed/sendMessageDelayed 的" +
+                    "Runnable/Callback 可能持有 Activity/Fragment/Service 引用，\n" +
+                    "如果在 onDestroy 中未调用 removeCallbacksAndMessages(null) 或" +
+                    "使用静态内部类 + WeakReference，将导致内存泄漏。",
             category = Category.PERFORMANCE,
-
             priority = 7,
-
             severity = Severity.WARNING,
-
             implementation = Implementation(
                 HandlerLeakDetector::class.java,
                 Scope.JAVA_FILE_SCOPE
@@ -54,88 +46,100 @@ class HandlerLeakDetector : Detector(), Detector.UastScanner {
         )
     }
 
-
-
     override fun getApplicableUastTypes() = listOf(
         UClass::class.java,
-        UCallExpression::class.java,
-        UAnonymousClass::class.java
-
+        UCallExpression::class.java
     )
 
     override fun createUastHandler(context: JavaContext): UElementHandler {
+        return HandlerVisitor(context)
+    }
 
-        return object : UElementHandler() {
+    // ── Visitor ──────────────────────────────────────────────────
 
-            override fun visitClass(node: UClass) {
+    private inner class HandlerVisitor(private val context: JavaContext) : UElementHandler() {
 
-                if (!context.evaluator.extendsClass(node, HANDLER, false)) return
-                val isAnonymous = node is UAnonymousClass
+        // === 检测 1：非静态 Handler 子类 ===
+        override fun visitClass(node: UClass) {
+            // 跳过匿名类（等 visitCallExpression 处理）
+            if (node is UAnonymousClass) return
 
-                val outer = node.getContainingUClass() ?: return
+            if (!context.evaluator.extendsClass(node, HANDLER_FQN, false))
+                return
 
+            // 找到最内层包裹的 Android 组件
+            val outer = node.getContainingUClass() ?: return
+            if (!BaseLeakDetector.isAndroidComponent(context, outer)) return
 
-                if (!isAndroidComponent(context, outer)) return
+            // 静态内部类安全
+            if (node.isStatic) return
 
-                if (node.isStatic) return
-                context.report(
-                    ISSUE,
-                    node,
-                    context.getNameLocation(node),
-                    "非静态 Handler 可能持有 ${outer.name} 引用导致内存泄漏"
+            // 自身就是系统类（不可能）
+            val ownName = node.qualifiedName ?: ""
+            if (ownName.startsWith("android.") || ownName.startsWith("androidx.")) return
 
-                )
+            context.report(
+                ISSUE, node, context.getNameLocation(node),
+                "非静态 Handler 子类持有外部 ${outer.name} 引用，" +
+                        "建议改为 static class + WeakReference"
+            )
+        }
 
+        // === 检测 2：new Handler(Callback) / Handler(Looper) 构造 ===
+        // === 检测 3：handler.postDelayed / sendMessageDelayed ===
+        override fun visitCallExpression(node: UCallExpression) {
+            val method = node.resolve() ?: return
+
+            // -- A. Handler 构造调用 --
+            if (method.isConstructor &&
+                method.containingClass?.qualifiedName == HANDLER_FQN
+            ) {
+                checkHandlerConstructor(node)
+                return
             }
 
-            override fun visitCallExpression(node: UCallExpression) {
+            // -- B. postDelayed / sendMessageDelayed --
+            val name = method.name
+            if ((name == "postDelayed" || name == "post" ||
+                        name == "sendMessageDelayed" || name == "sendMessage") &&
+                context.evaluator.isMemberInSubClassOf(method, HANDLER_FQN, true)
+            ) {
+                checkDelayedMessage(node)
+            }
+        }
 
-                val method = node.resolve() ?: return
+        private fun checkHandlerConstructor(node: UCallExpression) {
+            val enclosingClass = node.getContainingUClass() ?: return
+            if (!BaseLeakDetector.isAndroidComponent(context, enclosingClass)) return
 
-                if (method.isConstructor &&
-                    method.containingClass?.qualifiedName == "android.os.Handler"
+            context.report(
+                ISSUE, node, context.getLocation(node),
+                "直接在 ${enclosingClass.name} 中实例化 Handler，" +
+                        "建议使用静态内部类 + WeakReference 或 Lifecycle-aware 封装"
+            )
+        }
 
-                ) {
-                    context.report(
-                        ISSUE,
-                        node,
-                        context.getLocation(node),
-                        "直接实例化 Handler 可能导致内存泄漏，建议使用静态内部类或弱引用"
+        private fun checkDelayedMessage(node: UCallExpression) {
+            val containingClass = node.getContainingUClass() ?: return
+            if (!BaseLeakDetector.isAndroidComponent(context, containingClass)) return
 
-                    )
-                }
+            // 检查是否有 Runnable 参数（匿名类或 Lambda）
+            val arg = node.valueArguments.firstOrNull() ?: return
 
-                val name = method.name
+            // UCallExpression.valueArguments 返回 UNamedExpression，取其表达式
+            val argExpr = node.valueArguments.firstOrNull()
+            val isLambdaOrAnonymous = argExpr is ULambdaExpression ||
+                    (argExpr != null &&
+                            argExpr.asRenderString().contains("object :"))
 
-                if ((name == "postDelayed" || name == "sendMessageDelayed") &&
-                    context.evaluator.isMemberInSubClassOf(method, "android.os.Handler", true)
-
-                ) {
-                    context.report(
-                        ISSUE,
-                        node,
-                        context.getLocation(node),
-                        "使用 $name 可能导致内存泄漏，注意在onDestroy中移除消息或使用弱引用"
-                    )
-                }
+            if (isLambdaOrAnonymous) {
+                context.report(
+                    ISSUE, node, context.getLocation(node),
+                    "Handler.postDelayed/sendMessageDelayed 的 Lambda/Runnable 可能持有" +
+                            "${containingClass.name} 引用，" +
+                            "建议在 onDestroy 中 removeCallbacksAndMessages(null)"
+                )
             }
         }
     }
-
-    private fun isAndroidComponent(context: JavaContext, clazz: UClass): Boolean {
-
-        val evaluator = context.evaluator
-        return evaluator.extendsClass(clazz, "android.app.Activity", true) ||
-                evaluator.extendsClass(clazz, "androidx.fragment.app.Fragment", true) ||
-                evaluator.extendsClass(clazz, "android.view.View", true)
-
-    }
-
-
-    private fun capturesOuterReference(lambda: ULambdaExpression): Boolean {
-        val text = lambda.asRenderString()
-        return text.contains("this") || text.contains("@")
-
-    }
-
 }

@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <application>
+        <!--
+            Lint IssueRegistry 声明 — 让 AGP 自动发现自定义 Lint 规则。
+            消费者项目依赖此模块后无需额外配置。
+        -->
+        <service
+            android:name="com.example.liteleaklint.MyIssueRegistry"
+            android:exported="false" />
+    </application>
+
 </manifest>

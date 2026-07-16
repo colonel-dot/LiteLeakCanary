@@ -3,7 +3,10 @@
     "allow": [
       "Bash(xargs grep:*)",
       "Bash(./gradlew :app:compileDebugKotlin --no-daemon)",
-      "Bash(./gradlew :liteleakcanary:compileDebugKotlin)"
+      "Bash(./gradlew :liteleakcanary:compileDebugKotlin)",
+      "Bash(./gradlew :liteleaklint:clean :liteleaklint:test)",
+      "Bash(ANDROID_HOME=\"C:/Users/30371/AppData/Local/Android/Sdk\" ./gradlew :liteleaklint:test)",
+      "Bash(ANDROID_HOME=\"C:/Users/30371/AppData/Local/Android/Sdk\" ./gradlew :liteleaklint:compileKotlin :app:compileDebugKotlin :liteleakcanary:compileDebugKotlin)"
     ]
   }
 }

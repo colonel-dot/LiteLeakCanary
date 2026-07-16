@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- 确保自定义 Issue 在 consumer 项目中默认启用 -->
+    <issue id="HandlerLeak" severity="warning" />
+    <issue id="StaticFieldLeak" severity="warning" />
+    <issue id="AnonymousClassLeak" severity="warning" />
+    <issue id="SingletonContextLeak" severity="error" />
+    <issue id="NonStaticInnerClassLeak" severity="warning" />
+</lint>
