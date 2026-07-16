@@ -1,5 +1,7 @@
 package com.example.liteleakcanary.notify
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.content.Intent
 import android.os.Bundle
 import android.view.Menu
@@ -9,7 +11,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.view.ActionMode
-import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.liteleakcanary.R
@@ -22,15 +23,16 @@ class LeakListActivity : AppCompatActivity() {
     private lateinit var adapter: LeakListAdapter
     private lateinit var recyclerView: RecyclerView
     private lateinit var tvEmpty: TextView
+    private lateinit var toolbar: MaterialToolbar
     private var actionMode: ActionMode? = null
-    private var itemTouchHelper: ItemTouchHelper? = null
+    private var toolbarHeight = 0  // 缓存高度，避免 GONE 后 getHeight() 返回 0
 
     private val actionModeCallback = object : ActionMode.Callback {
         override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
             mode.menuInflater.inflate(R.menu.menu_action_mode, menu)
             adapter.setMultiSelectMode(true)
-            // 多选模式下禁用左滑
-            itemTouchHelper?.attachToRecyclerView(null)
+            // 立即隐藏原始工具栏，ActionMode 覆盖栏自带入场动画
+            toolbar.visibility = View.GONE
             return true
         }
 
@@ -44,7 +46,9 @@ class LeakListActivity : AppCompatActivity() {
                     true
                 }
                 R.id.action_delete_selected -> {
-                    deleteSelectedItems()
+                    if (adapter.getSelectedCount() > 0) {
+                        deleteSelectedItems()
+                    }
                     mode.finish()
                     true
                 }
@@ -53,11 +57,14 @@ class LeakListActivity : AppCompatActivity() {
         }
 
         override fun onDestroyActionMode(mode: ActionMode) {
-            adapter.setMultiSelectMode(false)
             actionMode = null
-            // 恢复左滑
-            itemTouchHelper?.attachToRecyclerView(recyclerView)
-            invalidateOptionsMenu()
+            // 等 ActionMode 出场动画结束 + 一帧，再恢复工具栏
+            toolbar.postDelayed({
+                animateToolbarIn {
+                    adapter.setMultiSelectMode(false)
+                    invalidateOptionsMenu()
+                }
+            }, 120)
         }
     }
 
@@ -65,9 +72,11 @@ class LeakListActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_leak_list)
 
-        val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
+        toolbar = findViewById(R.id.toolbar)
         setSupportActionBar(toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        supportActionBar?.setDisplayHomeAsUpEnabled(false)
+        toolbar.setNavigationIcon(R.drawable.ic_arrow_back)
+        toolbar.title = "Leaks"
         toolbar.setNavigationOnClickListener {
             if (actionMode != null) {
                 actionMode?.finish()
@@ -76,15 +85,44 @@ class LeakListActivity : AppCompatActivity() {
             }
         }
 
+        // 缓存 toolbar 高度（GONE 后 getHeight() 会返回 0）
+        toolbar.post { toolbarHeight = toolbar.height }
+
         recyclerView = findViewById(R.id.recyclerView)
         tvEmpty = findViewById(R.id.tvEmpty)
 
         initAdapter()
         loadLeaks()
-        setupItemTouchHelper()
     }
 
+    // ── 工具栏动画 ──────────────────────────────────────────────
+
+    /**
+     * 工具栏从上方滑入 + 淡入，动画结束后执行回调。
+     * 配合 ActionMode 出场动画的时序，避免卡顿和跳帧。
+     */
+    private fun animateToolbarIn(onComplete: () -> Unit) {
+        toolbar.visibility = View.VISIBLE
+        toolbar.alpha = 0f
+        toolbar.translationY = -toolbarHeight.toFloat()
+        toolbar.animate().cancel()
+        toolbar.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(200)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(1.2f))
+            .setListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    onComplete()
+                }
+            })
+            .start()
+    }
+
+    // ── 菜单 ────────────────────────────────────────────────────
+
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menu.clear()
         if (actionMode == null) {
             menuInflater.inflate(R.menu.menu_leak_list, menu)
         }
@@ -131,7 +169,6 @@ class LeakListActivity : AppCompatActivity() {
 
     private fun loadLeaks() {
         val leaks = LeakStore.getAll(this).sortedByDescending { it.timestamp }
-
         if (leaks.isEmpty()) {
             recyclerView.visibility = View.GONE
             tvEmpty.visibility = View.VISIBLE
@@ -140,59 +177,6 @@ class LeakListActivity : AppCompatActivity() {
             tvEmpty.visibility = View.GONE
             adapter.submitList(leaks)
         }
-    }
-
-    private fun setupItemTouchHelper() {
-        val callback = object : ItemTouchHelper.Callback() {
-            override fun getMovementFlags(
-                recyclerView: RecyclerView,
-                viewHolder: RecyclerView.ViewHolder
-            ): Int = makeFlag(ItemTouchHelper.ACTION_STATE_SWIPE, ItemTouchHelper.LEFT)
-
-            override fun onMove(
-                recyclerView: RecyclerView,
-                viewHolder: RecyclerView.ViewHolder,
-                target: RecyclerView.ViewHolder
-            ): Boolean = false
-
-            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
-                // 不自动删除，左滑仅用于展示删除按钮
-            }
-
-            // 设为最大值，使 onSwiped 永远不被触发
-            override fun getSwipeThreshold(viewHolder: RecyclerView.ViewHolder): Float = Float.MAX_VALUE
-
-            override fun onChildDraw(
-                c: android.graphics.Canvas,
-                recyclerView: RecyclerView,
-                viewHolder: RecyclerView.ViewHolder,
-                dX: Float,
-                dY: Float,
-                actionState: Int,
-                isCurrentlyActive: Boolean
-            ) {
-                if (viewHolder is LeakListAdapter.ViewHolder && !adapter.isMultiSelectMode()) {
-                    val maxSwipe = LeakListAdapter.DELETE_WIDTH_DP * resources.displayMetrics.density
-                    viewHolder.swipeView.translationX = dX.coerceIn(-maxSwipe, 0f)
-                }
-            }
-
-            override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
-                if (viewHolder is LeakListAdapter.ViewHolder && !adapter.isMultiSelectMode()) {
-                    val maxSwipe = LeakListAdapter.DELETE_WIDTH_DP * resources.displayMetrics.density
-                    val currentOffset = kotlin.math.abs(viewHolder.swipeView.translationX)
-                    if (currentOffset > maxSwipe / 2f) {
-                        // 超过一半，保持展开
-                        viewHolder.swipeView.animate().translationX(-maxSwipe).setDuration(150).start()
-                    } else {
-                        // 不到一半，回弹关闭
-                        viewHolder.closeSwipe()
-                    }
-                }
-            }
-        }
-        itemTouchHelper = ItemTouchHelper(callback)
-        itemTouchHelper?.attachToRecyclerView(recyclerView)
     }
 
     private fun deleteLeak(leakInfo: LeakInfo, position: Int) {
@@ -210,10 +194,6 @@ class LeakListActivity : AppCompatActivity() {
 
     private fun deleteSelectedItems() {
         val selectedIds = adapter.getSelectedIds()
-        if (selectedIds.isEmpty()) {
-            Toast.makeText(this, "请选择要删除的记录", Toast.LENGTH_SHORT).show()
-            return
-        }
         val count = LeakStore.deleteByIds(this, selectedIds)
         Toast.makeText(this, "已删除 $count 条记录", Toast.LENGTH_SHORT).show()
         loadLeaks()
@@ -224,11 +204,11 @@ class LeakListActivity : AppCompatActivity() {
         mode.title = if (count > 0) "已选择 $count 项" else "选择删除项"
     }
 
+    @Suppress("DEPRECATION")
     override fun onBackPressed() {
         if (actionMode != null) {
             actionMode?.finish()
         } else {
-            @Suppress("DEPRECATION")
             super.onBackPressed()
         }
     }

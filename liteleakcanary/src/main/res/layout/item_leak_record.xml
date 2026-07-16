@@ -2,44 +2,52 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content">
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false">
 
-    <!-- 底层：红色删除区域 -->
+    <!-- 底层：删除区域（左滑逐渐显露） -->
     <LinearLayout
-        android:id="@+id/btn_delete"
-        android:layout_width="100dp"
+        android:id="@+id/delete_area"
+        android:layout_width="140dp"
         android:layout_height="match_parent"
         android:layout_gravity="end"
-        android:background="#F44336"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="8dp"
+        android:layout_marginEnd="8dp"
+        android:alpha="0"
+        android:background="@drawable/bg_delete_area"
         android:gravity="center"
-        android:orientation="horizontal"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp">
+        android:orientation="vertical"
+        android:elevation="1dp"
+        android:padding="12dp">
 
         <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
             android:src="@android:drawable/ic_menu_delete"
-            android:tint="@android:color/white"
-            android:layout_marginEnd="6dp" />
+            android:tint="#FFFFFF"
+            android:alpha="0.95"
+            android:contentDescription="删除" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
             android:text="删除"
-            android:textColor="@android:color/white"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            android:textColor="#FFFFFF"
+            android:textSize="11sp"
+            android:letterSpacing="0.05" />
 
     </LinearLayout>
 
-    <!-- 上层：卡片内容（左滑偏移） -->
+    <!-- 上层：卡片内容（随滑动偏移） -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/card_view"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_margin="8dp"
-        app:cardElevation="2dp"
+        app:cardElevation="3dp"
         app:cardCornerRadius="8dp">
 
         <LinearLayout
