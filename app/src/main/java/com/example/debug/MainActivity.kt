@@ -28,7 +28,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private lateinit var refWatcher: RefWatcher
 
-    // 单例泄漏示例
+    // 单例泄漏
     object LeakySingleton {
         private var context: Context? = null
 

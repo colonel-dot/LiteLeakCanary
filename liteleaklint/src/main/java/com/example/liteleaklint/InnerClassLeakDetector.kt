@@ -118,31 +118,36 @@ class InnerClassLeakDetector : BaseLeakDetector() {
 
         // === 单例持有 Activity Context ===
         override fun visitCallExpression(node: UCallExpression) {
-            val method = node.resolve() ?: return
-            val methodName = method.name
+            // 直接从 AST 取方法名（兼容 lint test 中 resolve() 可能返回 null）
+            val methodName = node.methodName ?: return
+            if (methodName !in SETTER_NAMES) return
 
-            // 匹配 setContext / setActivity / setListener / setCallback 等模式
-            if (methodName in SETTER_NAMES) {
-                val calleeClass = method.containingClass ?: return
-                val calleeFqn = calleeClass.qualifiedName ?: return
+            // 尝试解析 callee 类名（resolve 可能失败，故降级处理）
+            val method = node.resolve()
+            val calleeClass = method?.containingClass
+            val calleeFqn = calleeClass?.qualifiedName ?: ""
+            val calleeName = calleeClass?.name ?: ""
 
-                // 是否是单例？判断类名包含 Singleton / Manager / Instance 或 object 类
-                if (!isLikelySingleton(calleeFqn)) return
+            // 是否是单例？
+            if (!isLikelySingleton(calleeFqn) && !isLikelySingleton(calleeName)) return
 
-                // 参数是否是 Context？
-                val args = node.valueArguments
-                val hasContextArg = args.any { arg ->
-                    arg.asRenderString().contains("Context") ||
-                            arg.asRenderString().contains("context")
-                }
-                if (hasContextArg) {
-                    context.report(
-                        ISSUE_SINGLETON_CONTEXT, node, context.getLocation(node),
-                        "单例 ${calleeClass.name} 接收 Context 参数，" +
-                                "如果传入的是 Activity Context 将导致泄漏。" +
-                                "建议改为接收 ApplicationContext：context.applicationContext"
-                    )
-                }
+            // 参数是否是 Context？
+            val containingClass = node.getContainingUClass()
+            val isInsideComponent = containingClass != null &&
+                    BaseLeakDetector.isAndroidComponent(context, containingClass)
+
+            val hasContextArg = node.valueArguments.any { arg ->
+                val text = arg.asRenderString()
+                text.contains("Context") || text.contains("context") ||
+                        (isInsideComponent && text.trim() == "this")
+            }
+            if (hasContextArg) {
+                context.report(
+                    ISSUE_SINGLETON_CONTEXT, node, context.getLocation(node),
+                    "单例 ${calleeName.ifEmpty { "?" }} 接收 Context 参数，" +
+                            "如果传入的是 Activity Context 将导致泄漏。" +
+                            "建议改为接收 ApplicationContext：context.applicationContext"
+                )
             }
         }
 

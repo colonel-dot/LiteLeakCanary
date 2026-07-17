@@ -69,7 +69,7 @@ class HandlerLeakDetector : BaseLeakDetector() {
 
             // 找到最内层包裹的 Android 组件
             val outer = node.getContainingUClass() ?: return
-            if (!BaseLeakDetector.isAndroidComponent(context, outer)) return
+            if (!isAndroidComponent(context, outer)) return
 
             // 静态内部类安全
             if (node.isStatic) return
@@ -102,15 +102,15 @@ class HandlerLeakDetector : BaseLeakDetector() {
             val name = method.name
             if ((name == "postDelayed" || name == "post" ||
                         name == "sendMessageDelayed" || name == "sendMessage") &&
-                context.evaluator.isMemberInSubClassOf(method, HANDLER_FQN, true)
+                context.evaluator.isMemberInSubClassOf(method, HANDLER_FQN, true)//是否为Handler的子类
             ) {
                 checkDelayedMessage(node)
             }
         }
 
         private fun checkHandlerConstructor(node: UCallExpression) {
-            val enclosingClass = node.getContainingUClass() ?: return
-            if (!BaseLeakDetector.isAndroidComponent(context, enclosingClass)) return
+            val enclosingClass = node.getContainingUClass() ?: return //顶层类直接返回
+            if (!isAndroidComponent(context, enclosingClass)) return
 
             context.report(
                 ISSUE, node, context.getLocation(node),
