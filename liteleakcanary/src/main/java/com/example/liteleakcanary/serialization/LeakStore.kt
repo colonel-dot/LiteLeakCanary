@@ -26,8 +26,7 @@ object LeakStore {
     private val serializer = ListSerializer(LeakInfo.serializer())
     private val lock = Any()
 
-    private fun storeFile(context: Context): File =
-        File(context.filesDir, FILE_NAME)
+    private fun storeFile(context: Context): File = File(context.filesDir, FILE_NAME)
 
     /** 追加保存一批泄漏记录（按 id 去重），并返回保存后累计的总数。 */
     fun saveAll(context: Context, leakInfos: List<LeakInfo>): Int {

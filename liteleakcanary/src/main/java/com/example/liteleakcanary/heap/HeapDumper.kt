@@ -4,7 +4,7 @@ import android.os.Debug
 import android.util.Log
 import com.example.liteleakcanary.config.LeakConfig
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
+
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
@@ -15,16 +15,16 @@ private const val TAG = "HeapDumper"
 
 class HeapDumper(private val config: LeakConfig) {
 
-    suspend fun dumpHeap(): Result<File> {
+    suspend fun dumpHeap(): Result<File> = withContext(Dispatchers.IO) {
         try {
             val timestamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault()).format(Date())
             val heapDumpFile = File(config.heapDumpDirectory, timestamp)
             Debug.dumpHprofData(heapDumpFile.absolutePath)
-            return Result.success(heapDumpFile)
+            Result.success(heapDumpFile)
         }
         catch (e: Exception) {
             Log.d(TAG, "dumpHeap:堆转储失败了 ")
-            return Result.failure(e)
+            Result.failure(e)
         }
     }
 

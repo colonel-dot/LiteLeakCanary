@@ -26,7 +26,8 @@ class RefWatcher(private val config: LeakConfig) :
     FragmentManager.FragmentLifecycleCallbacks() {
 
     private val referenceQueue = ReferenceQueue<Any>()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val job = SupervisorJob()
+    private val scope = CoroutineScope(job + Dispatchers.Default)
 
     val heapDumper = HeapDumper(config)
     val heapDumperAnalyzer = HeapDumpAnalyzer()
@@ -36,6 +37,7 @@ class RefWatcher(private val config: LeakConfig) :
     private var lastGcTime = 0L
     private var isCheckingScheduled = false
     private var startedActivityCount = 0
+    private var application: Application? = null
 
     fun watch(obj: Any) {
         val key = UUID.randomUUID().toString()
@@ -47,6 +49,16 @@ class RefWatcher(private val config: LeakConfig) :
             queue = referenceQueue
         )
         watchedReferences[key] = ref
+    }
+
+    fun onInstall(application: Application) {
+        this.application = application
+    }
+
+    fun shutdown() {
+        job.cancel()
+        application?.unregisterActivityLifecycleCallbacks(this)
+        application = null
     }
 
     internal fun scheduleLeakCheck() {
