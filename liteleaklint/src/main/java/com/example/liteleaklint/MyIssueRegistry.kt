@@ -26,7 +26,7 @@ class MyIssueRegistry : IssueRegistry() {
             InnerClassLeakDetector.ISSUE_ANONYMOUS_LEAK,
 
             // 单例持有 Context — setContext(this) 模式
-            InnerClassLeakDetector.ISSUE_SINGLETON_CONTEXT,
+            SingletonContextLeakDetector.ISSUE,
 
             // 非静态内部类泄漏
             InnerClassLeakDetector.ISSUE_NON_STATIC_INNER
