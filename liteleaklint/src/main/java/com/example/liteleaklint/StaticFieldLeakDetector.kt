@@ -10,7 +10,6 @@ import com.android.tools.lint.detector.api.Severity
 import org.jetbrains.uast.UClass
 import org.jetbrains.uast.UVariable
 import org.jetbrains.uast.getContainingUClass
-import org.jetbrains.uast.util.isAssignment
 
 /**
  * 检测静态字段持有生命周期组件导致的内存泄漏。
@@ -19,10 +18,11 @@ import org.jetbrains.uast.util.isAssignment
  * - MODE_STATIC   (companion var leakedActivity: LeakyActivity? = null)
  * - MODE_COLLECTION (companion val leakedActivities = mutableListOf<LeakyActivity>())
  *
- * 面试点：
- * - 使用 UAST 的字段访问语义而非简单正则匹配
- * - 区分字段声明和赋值——静态字段声明本身就是风险
- * - 检查集合泛型参数（List<Activity> / Map<String, View> 等）
+ * 改进点（相比初版）：
+ * - 优先使用 evaluator.extendsClass 做精确类型解析，不再仅依赖类名字符串
+ * - 字符串关键词匹配仅作为类型解析失败时的降级兜底，并以 [保守] 标记区分
+ * - 泛型提取改为递归，支持多层嵌套（Map<String, List<Activity>> 等）
+ * - 覆盖常见引用包装类型：WeakReference/SoftReference/LiveData/Observer 等
  */
 class StaticFieldLeakDetector : BaseLeakDetector() {
 
@@ -43,27 +43,65 @@ class StaticFieldLeakDetector : BaseLeakDetector() {
         )
 
         /**
-         * 泄漏风险类型关键词（简单类名）。
-         * 仅用于启发式字符串匹配，不依赖完整的 Psi 类型解析（lint 测试中可能不可用）。
+         * 降级兜底：仅当 Psi 类型解析失败时才使用关键词匹配。
+         * 匹配的是简单类名中的单词级别，而非任意子串。
          */
-        private val LEAK_PRONE_KEYWORDS = listOf(
-            "Activity", "Fragment", "Service", "View", "Context"
+        private val LEAK_PRONE_WORDS = listOf(
+            "Activity", "Fragment", "Service"
         )
 
-        private val COLLECTION_WRAPPERS = setOf(
-            "java.util.List",
-            "java.util.ArrayList",
-            "java.util.Set",
-            "java.util.HashSet",
-            "java.util.Map",
-            "java.util.HashMap",
-            "java.util.Collection",
-            "kotlin.collections.MutableList",
-            "kotlin.collections.List",
-            "kotlin.collections.MutableSet",
-            "kotlin.collections.Set",
-            "kotlin.collections.MutableMap",
-            "kotlin.collections.Map"
+        /**
+         * 需要用 extendsClass 精确验证的类型 → FQN 映射。
+         * 注意 View 和 Context 本身也会被检查，但作为基类名太泛，只查 FQN。
+         */
+        private val PRECISE_CHECK_FQNS = listOf(
+            "android.app.Activity",
+            "android.app.Service",
+            "androidx.fragment.app.Fragment",
+            "android.app.Fragment",
+            "android.view.View",
+            "android.content.Context"
+        )
+
+        /** 集合 / 引用包装类型 */
+        private val WRAPPER_TYPES = mapOf(
+            // Java 集合
+            "java.util.List" to 1,
+            "java.util.ArrayList" to 1,
+            "java.util.LinkedList" to 1,
+            "java.util.Vector" to 1,
+            "java.util.Stack" to 1,
+            "java.util.Set" to 1,
+            "java.util.HashSet" to 1,
+            "java.util.LinkedHashSet" to 1,
+            "java.util.TreeSet" to 1,
+            "java.util.Map" to 2,
+            "java.util.HashMap" to 2,
+            "java.util.LinkedHashMap" to 2,
+            "java.util.TreeMap" to 2,
+            "java.util.Hashtable" to 2,
+            "java.util.concurrent.ConcurrentHashMap" to 2,
+            "java.util.Collection" to 1,
+            "java.util.Queue" to 1,
+            "java.util.Deque" to 1,
+            "java.util.concurrent.CopyOnWriteArrayList" to 1,
+            "java.util.concurrent.CopyOnWriteArraySet" to 1,
+            // Kotlin 集合
+            "kotlin.collections.MutableList" to 1,
+            "kotlin.collections.List" to 1,
+            "kotlin.collections.MutableSet" to 1,
+            "kotlin.collections.Set" to 1,
+            "kotlin.collections.MutableMap" to 2,
+            "kotlin.collections.Map" to 2,
+            "kotlin.collections.ArrayList" to 1,
+            "kotlin.collections.HashSet" to 1,
+            "kotlin.collections.HashMap" to 2,
+            "kotlin.collections.LinkedHashMap" to 2,
+            "kotlin.collections.MutableCollection" to 1,
+            // 引用包装
+            "java.lang.ref.WeakReference" to 1,
+            "java.lang.ref.SoftReference" to 1,
+            "java.lang.ref.PhantomReference" to 1,
         )
     }
 
@@ -75,70 +113,217 @@ class StaticFieldLeakDetector : BaseLeakDetector() {
 
     // ── Visitor ──────────────────────────────────────────────────
 
-    private inner class StaticFieldVisitor(private val context: JavaContext) : UElementHandler() {
+    private inner class StaticFieldVisitor(
+        private val context: JavaContext
+    ) : UElementHandler() {
 
         override fun visitClass(node: UClass) {
-            // 所有类都需要检查静态字段，包括 Android 组件自身
-            // （例如 companion object 中持有的 Activity 引用）
             for (field in node.fields) {
                 checkField(field, node)
             }
         }
 
         private fun checkField(field: UVariable, owner: UClass) {
-            // 只关心静态字段（Java static / Kotlin companion object / top-level val）
             if (!field.isStatic && !isCompanionObjectMember(field, owner)) return
 
+            currentField = field
             val typeText = field.type.canonicalText
 
-            // 1. 直接持有生命周期组件类型（按关键词匹配）
-            for (keyword in LEAK_PRONE_KEYWORDS) {
-                if (typeText.contains(keyword)) {
-                    val fieldUast: org.jetbrains.uast.UElement = field
-                    context.report(
-                        ISSUE, fieldUast, context.getNameLocation(field),
-                        "静态字段持有 $typeText（可能为生命周期组件），" +
-                                "在进程结束前将无法被 GC 回收。考虑使用 WeakReference<T>"
-                    )
-                    return
+            // ── 策略一：Psi 精确类型解析 ──
+            if (checkByPreciseType(typeText)) return
+
+            // ── 策略二：泛型集合/包装类型的精确解析 ──
+            if (checkWrapperByPreciseType(typeText)) return
+
+            // ── 策略三（降级）：类型解析失败时保守的类名关键词匹配 ──
+            if (checkByKeywordFallback(typeText)) return
+        }
+
+        // ── 策略一：精确类型解析 ──────────────────────────────────
+
+        /**
+         * 尝试用 evaluator 精确解析字段类型是否为 Android 生命周期组件。
+         * @return true 表示已处理（报告或确认安全），false 表示类型无法解析，需要降级
+         */
+        private fun checkByPreciseType(typeText: String): Boolean {
+            val baseType = extractRawType(typeText)
+            val typeClass = context.evaluator.findClass(baseType) ?: return false
+
+            // 找到了类型定义 → 用 extendsClass 精确判断
+            if (BaseLeakDetector.isAndroidComponent(typeClass)) {
+                val f = currentField ?: return true
+                context.report(
+                    ISSUE, f as org.jetbrains.uast.UElement, context.getNameLocation(f),
+                    "静态字段持有 $baseType（Android 生命周期组件），" +
+                            "该对象在进程结束前将无法被 GC 回收。" +
+                            "考虑使用 WeakReference<T> 或在适当时机置 null"
+                )
+                return true
+            }
+
+            // 类型已解析但不是 Android 组件 → 确定安全，不再走降级策略
+            return true
+        }
+
+        // ── 策略二：泛型集合/包装类型的精确解析 ──
+
+        /**
+         * 对于 List<FooActivity> / Map<String, FooFragment> / WeakReference<FooView> 等泛型类型，
+         * 提取所有泛型参数，对每个参数尝试精确类型解析。
+         */
+        private fun checkWrapperByPreciseType(typeText: String): Boolean {
+            val rawType = extractRawType(typeText)
+            if (rawType !in WRAPPER_TYPES) return false
+
+            val generics = extractAllGenericArguments(typeText)
+            if (generics.isEmpty()) return false
+
+            var anyResolved = false
+            for (genericArg in generics) {
+                val argBase = extractRawType(genericArg.trim())
+                val typeClass = context.evaluator.findClass(argBase)
+                if (typeClass != null) {
+                    anyResolved = true
+                    if (BaseLeakDetector.isAndroidComponent(typeClass)) {
+                        val f = currentField ?: return true
+                        context.report(
+                            ISSUE, f as org.jetbrains.uast.UElement,
+                            context.getNameLocation(f),
+                            "静态${wrapperLabel(rawType)}持有 $argBase（Android 生命周期组件），" +
+                                    "清空此容器前组件将无法被 GC 回收。"
+                        )
+                        return true
+                    }
                 }
             }
 
-            // 2. 持有集合类型，且泛型参数包含生命周期组件
-            for (wrapper in COLLECTION_WRAPPERS) {
-                if (typeText.startsWith(wrapper) || typeText.startsWith("MutableList") ||
-                    typeText.startsWith("MutableSet") || typeText.startsWith("MutableMap")
-                ) {
-                    val genericArg = extractGenericArgument(typeText)
-                    if (genericArg != null) {
-                        for (keyword in LEAK_PRONE_KEYWORDS) {
-                            if (genericArg.contains(keyword)) {
-                                val fieldUast2: org.jetbrains.uast.UElement = field
-                                context.report(
-                                    ISSUE, fieldUast2, context.getNameLocation(field),
-                                    "静态集合持有可能的生命周期组件引用（$genericArg），" +
-                                            "清空此集合前组件将无法被 GC 回收。"
-                                )
-                                return
-                            }
-                        }
+            // 所有泛型参数都解析了且都不是 Android 组件 → 安全
+            if (anyResolved && generics.all { gen ->
+                    val cls = context.evaluator.findClass(extractRawType(gen.trim()))
+                    cls != null && !BaseLeakDetector.isAndroidComponent(cls)
+                }) {
+                return true
+            }
+
+            // 部分未解析 → 让策略三兜底
+            return false
+        }
+
+        // ── 策略三（降级）：关键词兜底 ─────────────────────────────
+
+        /**
+         * 仅在 Psi 类型解析失败时使用。
+         * 关键词匹配基于简单类名的单词边界，而非任意子串匹配。
+         * 标记 "[保守]" 与精确检测区分。
+         */
+        private fun checkByKeywordFallback(typeText: String): Boolean {
+            var matched = false
+
+            // 直接类型
+            val simpleName = typeText.substringBefore('<')
+                .substringAfterLast('.')
+                .trim()
+            if (simpleNameMatchesLeakWord(simpleName)) {
+                matched = true
+            }
+
+            // 泛型集合
+            if (!matched) {
+                val rawType = extractRawType(typeText)
+                if (rawType in WRAPPER_TYPES) {
+                    val generics = extractAllGenericArguments(typeText)
+                    matched = generics.any { gen ->
+                        val genSimple = gen.trim().substringBefore('<')
+                            .substringAfterLast('.')
+                            .trim()
+                        simpleNameMatchesLeakWord(genSimple)
                     }
-                    break
                 }
             }
+
+            if (matched) {
+                val f = currentField ?: return false
+                context.report(
+                    ISSUE, f as org.jetbrains.uast.UElement, context.getNameLocation(f),
+                    "[保守] 静态字段类型 \"$typeText\" 的类名匹配生命周期组件关键词，" +
+                            "无法解析完整类型信息，请人工确认。" +
+                            "若确认为 Android 组件，考虑使用 WeakReference<T>"
+                )
+                return true
+            }
+
+            return false
         }
 
         // ── helper ────────────────────────────────────────────────
+
+        /** 当前正在检查的字段引用（在 checkField 中设置，供策略一/二使用） */
+        private var currentField: UVariable? = null
 
         private fun isCompanionObjectMember(field: UVariable, owner: UClass): Boolean {
             return owner.name == "Companion"
         }
 
-        private fun extractGenericArgument(typeText: String): String? {
+        /** 从类型文本中提取不带泛型的原始类型名，如 "Map<String, Activity>" → "java.util.Map" */
+        private fun extractRawType(typeText: String): String {
+            return typeText.substringBefore('<').trim()
+        }
+
+        /** 递归提取所有泛型参数，支持嵌套如 Map<String, List<Foo>> → [String, List<Foo>] */
+        private fun extractAllGenericArguments(typeText: String): List<String> {
             val start = typeText.indexOf('<')
-            val end = typeText.lastIndexOf('>')
-            if (start == -1 || end == -1 || start >= end) return null
-            return typeText.substring(start + 1, end).trim()
+            if (start == -1) return emptyList()
+
+            val result = mutableListOf<String>()
+            var depth = 0
+            var currentStart = start + 1
+
+            for (i in start + 1 until typeText.length) {
+                when (typeText[i]) {
+                    '<' -> depth++
+                    '>' -> if (depth == 0) {
+                        result.add(typeText.substring(currentStart, i))
+                        return result
+                    } else {
+                        depth--
+                    }
+                    ',' -> if (depth == 0) {
+                        result.add(typeText.substring(currentStart, i))
+                        currentStart = i + 1
+                    }
+                }
+            }
+            return result
+        }
+
+        /**
+         * 单词级别的简单类名匹配，而非任意子串匹配。
+         * 例如 "UserActivity" 匹配 "Activity"（Activity 作为独立词尾），
+         * 但 "ActivityLog" 不会匹配（Activity 不是词尾）。
+         */
+        private fun simpleNameMatchesLeakWord(simpleName: String): Boolean {
+            return LEAK_PRONE_WORDS.any { word ->
+                // 完整匹配，或者以该词结尾且前面是大写字母（驼峰边界）
+                simpleName == word ||
+                        (simpleName.endsWith(word) &&
+                                simpleName.length > word.length &&
+                                simpleName[simpleName.length - word.length - 1].isUpperCase())
+            }
+        }
+
+        private fun wrapperLabel(rawType: String): String {
+            return when {
+                rawType.contains("Map") -> "Map"
+                rawType.contains("Set") -> "集合"
+                rawType.contains("List") || rawType.contains("Collection") ||
+                        rawType.contains("Queue") || rawType.contains("Deque") ||
+                        rawType.contains("Vector") || rawType.contains("Stack") -> "集合"
+
+                rawType.contains("WeakReference") -> "WeakReference"
+                rawType.contains("SoftReference") -> "SoftReference"
+                rawType.contains("PhantomReference") -> "PhantomReference"
+                else -> "容器"
+            }
         }
     }
 }

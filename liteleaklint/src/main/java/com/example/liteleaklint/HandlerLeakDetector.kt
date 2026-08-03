@@ -11,6 +11,7 @@ import org.jetbrains.uast.UAnonymousClass
 import org.jetbrains.uast.UCallExpression
 import org.jetbrains.uast.UClass
 import org.jetbrains.uast.ULambdaExpression
+import org.jetbrains.uast.UNamedExpression
 import org.jetbrains.uast.getContainingUClass
 
 /**
@@ -19,21 +20,25 @@ import org.jetbrains.uast.getContainingUClass
  * 1. Activity/Fragment/Service/View 中的非静态 Handler（最常见）
  * 2. Handler.post/postDelayed/sendMessageDelayed 调用，
  *    当匿名 Runnable/Lambda 内部引用了外部类 this 时
+ * 3. View.post/postDelayed 调用（本质也是 Handler 延时任务，
+ *    同样持有外部 Activity/Fragment 引用）
  *
- * 面试点：
- * - 修复了第一版的假阳性：构造检查只在 Android 组件内部触发
- * - 覆盖了 Lambda/匿名类的隐式引用（第一版缺失）
+ * 改进点（相比初版）：
+ * - 新增 View.post/postDelayed 检测（初版仅覆盖 Handler 方法）
+ * - 修复 UNamedExpression 包装导致 Lambda 检测失效的 bug
  */
 class HandlerLeakDetector : BaseLeakDetector() {
 
     companion object {
         private const val HANDLER_FQN = "android.os.Handler"
+        private const val VIEW_FQN = "android.view.View"
 
         val ISSUE: Issue = Issue.create(
             id = "HandlerLeak",
-            briefDescription = "Handler 可能导致内存泄漏",
+            briefDescription = "Handler/View 延时任务可能导致内存泄漏",
             explanation = "非静态 Handler 或其 post/postDelayed/sendMessageDelayed 的" +
                     "Runnable/Callback 可能持有 Activity/Fragment/Service 引用，\n" +
+                    "同理 View.post/postDelayed 内部使用 Handler 实现延时，\n" +
                     "如果在 onDestroy 中未调用 removeCallbacksAndMessages(null) 或" +
                     "使用静态内部类 + WeakReference，将导致内存泄漏。",
             category = Category.PERFORMANCE,
@@ -57,7 +62,9 @@ class HandlerLeakDetector : BaseLeakDetector() {
 
     // ── Visitor ──────────────────────────────────────────────────
 
-    private inner class HandlerVisitor(private val context: JavaContext) : UElementHandler() {
+    private inner class HandlerVisitor(
+        private val context: JavaContext
+    ) : UElementHandler() {
 
         // === 检测 1：非静态 Handler 子类 ===
         override fun visitClass(node: UClass) {
@@ -85,8 +92,7 @@ class HandlerLeakDetector : BaseLeakDetector() {
             )
         }
 
-        // === 检测 2：new Handler(Callback) / Handler(Looper) 构造 ===
-        // === 检测 3：handler.postDelayed / sendMessageDelayed ===
+        // === 检测 2：new Handler(...) / view.post / handler.postDelayed 等 ===
         override fun visitCallExpression(node: UCallExpression) {
             val method = node.resolve() ?: return
 
@@ -98,18 +104,27 @@ class HandlerLeakDetector : BaseLeakDetector() {
                 return
             }
 
-            // -- B. postDelayed / sendMessageDelayed --
+            // -- B. postDelayed / sendMessageDelayed on Handler --
             val name = method.name
             if ((name == "postDelayed" || name == "post" ||
-                        name == "sendMessageDelayed" || name == "sendMessage") &&
-                context.evaluator.isMemberInSubClassOf(method, HANDLER_FQN, true)//是否为Handler的子类
+                        name == "sendMessageDelayed" || name == "sendMessage" ||
+                        name == "postAtTime" || name == "sendMessageAtTime") &&
+                context.evaluator.isMemberInSubClassOf(method, HANDLER_FQN, true)
             ) {
-                checkDelayedMessage(node)
+                checkDelayedMessage(node, "Handler")
+                return
+            }
+
+            // -- C. View.post / View.postDelayed（内部通过 Handler 实现） --
+            if ((name == "postDelayed" || name == "post") &&
+                context.evaluator.isMemberInSubClassOf(method, VIEW_FQN, true)
+            ) {
+                checkDelayedMessage(node, "View")
             }
         }
 
         private fun checkHandlerConstructor(node: UCallExpression) {
-            val enclosingClass = node.getContainingUClass() ?: return //顶层类直接返回
+            val enclosingClass = node.getContainingUClass() ?: return
             if (!isAndroidComponent(context, enclosingClass)) return
 
             context.report(
@@ -119,25 +134,34 @@ class HandlerLeakDetector : BaseLeakDetector() {
             )
         }
 
-        private fun checkDelayedMessage(node: UCallExpression) {
+        /**
+         * 检查 Handler/View 的延时任务调用，判定传入的 Runnable/Lambda 是否隐式持有外部引用。
+         *
+         * @param ownerType "Handler" 或 "View"，用于提示信息
+         */
+        private fun checkDelayedMessage(node: UCallExpression, ownerType: String) {
             val containingClass = node.getContainingUClass() ?: return
             if (!BaseLeakDetector.isAndroidComponent(context, containingClass)) return
 
-            // 检查是否有 Runnable 参数（匿名类或 Lambda）
-            val arg = node.valueArguments.firstOrNull() ?: return
+            val firstArg = node.valueArguments.firstOrNull() ?: return
 
-            // UCallExpression.valueArguments 返回 UNamedExpression，取其表达式
-            val argExpr = node.valueArguments.firstOrNull()
-            val isLambdaOrAnonymous = argExpr is ULambdaExpression ||
-                    (argExpr != null &&
-                            argExpr.asRenderString().contains("object :"))
+            // UNamedExpression 包装了实际参数表达式，
+            // 需要取其 .expression 才能正确判断类型
+            val actualExpr = if (firstArg is UNamedExpression) {
+                firstArg.expression
+            } else {
+                firstArg
+            }
+
+            val isLambdaOrAnonymous = actualExpr is ULambdaExpression ||
+                    actualExpr is UAnonymousClass
 
             if (isLambdaOrAnonymous) {
                 context.report(
                     ISSUE, node, context.getLocation(node),
-                    "Handler.postDelayed/sendMessageDelayed 的 Lambda/Runnable 可能持有" +
+                    "$ownerType.${node.methodName ?: "延时任务"} 的 Lambda/Runnable 可能持有" +
                             "${containingClass.name} 引用，" +
-                            "建议在 onDestroy 中 removeCallbacksAndMessages(null)"
+                            "建议在 onDestroy 中调用 removeCallbacksAndMessages(null) 或 removeCallbacks(null)"
                 )
             }
         }
