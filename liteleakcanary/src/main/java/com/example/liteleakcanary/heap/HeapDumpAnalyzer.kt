@@ -27,20 +27,13 @@ import kotlin.math.pow
 
 class HeapDumpAnalyzer {
 
-    /**
-     * 一次性分析堆转储文件，找出所有泄漏对象，按 className 分组返回 LeakInfo 列表。
-     * 相比逐个分析每个泄漏组件，避免了重复打开和解析 .hprof 文件的性能浪费。
-     *
-     * @param heapDumpFile 堆转储文件
-     * @param watchedClassNames 被监控的类名列表，用于过滤和匹配泄漏结果
-     * @return 每个泄漏类对应一个 LeakInfo（同类多个实例的泄漏链会合并）
-     */
+
     suspend fun analyzeHeapDump(
         heapDumpFile: File,
         watchedClassNames: List<String>
     ): Result<List<LeakInfo>> = withContext(Dispatchers.IO) {
         try {
-            val heapAnalyzer = HeapAnalyzer(OnAnalysisProgressListener.NO_OP)
+            val heapAnalyzer = HeapAnalyzer(OnAnalysisProgressListener.NO_OP) //不需要展示进度回调
 
             val analysisResult = heapDumpFile.openHeapGraph().use { heapGraph ->
                 heapAnalyzer.analyze(

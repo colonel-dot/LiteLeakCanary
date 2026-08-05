@@ -151,22 +151,44 @@ class InnerClassLeakDetectorTest : LintDetectorTest() {
     override fun getIssues() = listOf(
         InnerClassLeakDetector.ISSUE_ANONYMOUS_LEAK,
         InnerClassLeakDetector.ISSUE_NON_STATIC_INNER
-        // SingletonContextLeak 依赖跨类方法解析，lint test 框架不支持，
-        // 但在真实 IDE / CI lint 中可正常工作
     )
 
+    // ── 危险模式 → 应报 ISSUE_ANONYMOUS_LEAK ──
+
     @Test
-    fun testAnonymousRunnableInActivity_shouldWarn() {
+    fun testAnonymousPassedToThread_shouldWarn() {
+        // new Thread(匿名 Runnable) → Thread 生命周期独立于 Activity
         lint().files(
             java("""
                 package foo;
                 import android.app.Activity;
                 public class MyActivity extends Activity {
-                    public void createLeak() {
-                        Runnable runnable = new Runnable() {
+                    public void startWork() {
+                        new Thread(new Runnable() {
                             @Override
                             public void run() {
-                                String name = MyActivity.this.getClass().getSimpleName();
+                                String name = MyActivity.this.toString();
+                            }
+                        }).start();
+                    }
+                }
+            """.trimIndent())
+        ).run().expectWarningCount(1)
+    }
+
+    @Test
+    fun testAnonymousReturnedFromMethod_shouldWarn() {
+        // return 匿名类 → 调用方可持有引用
+        lint().files(
+            java("""
+                package foo;
+                import android.app.Activity;
+                public class MyActivity extends Activity {
+                    public Runnable createLeak() {
+                        return new Runnable() {
+                            @Override
+                            public void run() {
+                                String name = MyActivity.this.toString();
                             }
                         };
                     }
@@ -174,6 +196,101 @@ class InnerClassLeakDetectorTest : LintDetectorTest() {
             """.trimIndent())
         ).run().expectWarningCount(1)
     }
+
+    @Test
+    fun testAnonymousStoredInField_shouldWarn() {
+        // 匿名类赋值给字段 → 字段生命周期可能比 Activity 长
+        lint().files(
+            java("""
+                package foo;
+                import android.app.Activity;
+                public class MyActivity extends Activity {
+                    private Runnable leakedRunnable;
+                    public void init() {
+                        leakedRunnable = new Runnable() {
+                            @Override
+                            public void run() {
+                                String name = MyActivity.this.toString();
+                            }
+                        };
+                    }
+                }
+            """.trimIndent())
+        ).run().expectWarningCount(1)
+    }
+
+    // ── 安全模式 → 不应报 ──
+
+    @Test
+    fun testAnonymousLocalVariable_shouldBeClean() {
+        // 局部变量 → 作用域受限，安全
+        lint().files(
+            java("""
+                package foo;
+                import android.app.Activity;
+                public class MyActivity extends Activity {
+                    public void helper() {
+                        Runnable runnable = new Runnable() {
+                            @Override
+                            public void run() {
+                                String name = MyActivity.this.getClass().getSimpleName();
+                            }
+                        };
+                        runnable.run();
+                    }
+                }
+            """.trimIndent())
+        ).run().expectClean()
+    }
+
+    @Test
+    fun testAnonymousSetOnClickListener_shouldBeClean() {
+        // View listener → View 与 Activity 同生命周期
+        lint().files(
+            java("""
+                package foo;
+                import android.app.Activity;
+                import android.view.View;
+                import android.widget.Button;
+                public class MyActivity extends Activity {
+                    public void setupViews() {
+                        Button btn = new Button(this);
+                        btn.setOnClickListener(new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                String name = MyActivity.this.toString();
+                            }
+                        });
+                    }
+                }
+            """.trimIndent())
+        ).run().expectClean()
+    }
+
+    @Test
+    fun testAnonymousPassedToHandlerPost_shouldBeClean() {
+        // Handler.post → HandlerLeakDetector 已覆盖，InnerClassLeakDetector 不重复报
+        lint().files(
+            java("""
+                package foo;
+                import android.app.Activity;
+                import android.os.Handler;
+                import android.os.Looper;
+                public class MyActivity extends Activity {
+                    public void doPost() {
+                        new Handler(Looper.getMainLooper()).post(new Runnable() {
+                            @Override
+                            public void run() {
+                                String name = MyActivity.this.toString();
+                            }
+                        });
+                    }
+                }
+            """.trimIndent())
+        ).run().expectClean()
+    }
+
+    // ── 非静态内部类（行为不变） ──
 
     @Test
     fun testNonStaticInnerClass_shouldWarn() {
@@ -210,7 +327,4 @@ class InnerClassLeakDetectorTest : LintDetectorTest() {
             """.trimIndent())
         ).run().expectClean()
     }
-
-    // SingletonContextLeak 的测试需要完整 IDE 环境做跨类方法解析，
-    // lint test 框架不支持 resolve() 跨类调用。在真实项目 lint 中已验证可正常检测。
 }

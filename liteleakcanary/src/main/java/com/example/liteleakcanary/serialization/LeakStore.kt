@@ -10,11 +10,7 @@ import java.io.File
 private const val TAG = "LeakStore"
 private const val FILE_NAME = "leak_records.json"
 
-/**
- * 持久化存储所有检测到的内存泄漏记录。
- * 以 JSON 形式落盘到应用私有目录，用于跨进程/跨重启累积泄漏总数，
- * 并为 LeakDetailActivity 提供按 id 查询的能力。
- */
+
 object LeakStore {
 
     private val json = Json {
@@ -28,7 +24,6 @@ object LeakStore {
 
     private fun storeFile(context: Context): File = File(context.filesDir, FILE_NAME)
 
-    /** 追加保存一批泄漏记录（按 id 去重），并返回保存后累计的总数。 */
     fun saveAll(context: Context, leakInfos: List<LeakInfo>): Int {
         if (leakInfos.isEmpty()) return getCount(context)
         synchronized(lock) {
@@ -43,7 +38,6 @@ object LeakStore {
         }
     }
 
-    /** 保存单条泄漏记录，返回保存后累计的总数。 */
     fun save(context: Context, leakInfo: LeakInfo): Int =
         saveAll(context, listOf(leakInfo))
 
@@ -59,7 +53,6 @@ object LeakStore {
         }
     }
 
-    /** 累计检测到的内存泄漏总数。 */
     fun getCount(context: Context): Int {
         synchronized(lock) {
             return readAllInternal(context).size

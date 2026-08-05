@@ -4,14 +4,6 @@ import com.android.tools.lint.client.api.IssueRegistry
 import com.android.tools.lint.detector.api.CURRENT_API
 import com.android.tools.lint.detector.api.Issue
 
-/**
- * Lint 规则注册中心。
- *
- * AGP 会通过 META-INF/services + AndroidManifest.xml 中的 service 声明
- * 自动发现并加载本 Registry，消费者项目无需额外配置。
- *
- * 面试点：IssueRegistry 是 Lint 框架的 SPI 入口，这里是规则系统的大门。
- */
 class MyIssueRegistry : IssueRegistry() {
 
     override val issues: List<Issue>

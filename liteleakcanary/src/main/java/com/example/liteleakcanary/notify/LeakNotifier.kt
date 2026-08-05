@@ -27,15 +27,6 @@ object LeakNotifier {
         notifyAll(context, listOf(leakInfo))
     }
 
-    /**
-     * 批量推送内存泄漏通知：
-     * 1. 先将泄漏记录持久化到 LeakStore（确保数据不丢失）
-     * 2. 检查通知权限：
-     *    - 有权限：直接发送通知
-     *    - 无权限：启动 PermissionActivity 请求授权，授权完成后回调 sendPendingNotification
-     * 3. 通知标题/正文标注当前累计检测到的内存泄漏总数
-     * 4. 点击跳转至泄漏历史列表页 LeakListActivity
-     */
     fun notifyAll(context: Context, leakInfos: List<LeakInfo>) {
         if (leakInfos.isEmpty()) return
         Log.d(TAG, "notifyAll: 马上要发内存泄露的通知了，本批 ${leakInfos.size} 条")
@@ -58,9 +49,7 @@ object LeakNotifier {
         sendNotification(context, totalCount, leakInfos)
     }
 
-    /**
-     * 权限授权完成后调用，发送待发送的通知
-     */
+
     fun sendPendingNotification(context: Context) {
         Log.d(TAG, "sendPendingNotification: 权限已授权，发送待发送通知")
         val leaks = LeakStore.getAll(context)
@@ -128,10 +117,7 @@ object LeakNotifier {
         Log.d(TAG, "sendNotification: 通知已发送")
     }
 
-    /**
-     * 检查是否拥有通知权限
-     * Android 13+ 需要 POST_NOTIFICATIONS 权限
-     */
+
     fun hasNotificationPermission(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= 33) {
             context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED

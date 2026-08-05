@@ -150,7 +150,7 @@ class StaticFieldLeakDetector : BaseLeakDetector() {
             val typeClass = context.evaluator.findClass(baseType) ?: return false
 
             // 找到了类型定义 → 用 extendsClass 精确判断
-            if (BaseLeakDetector.isAndroidComponent(typeClass)) {
+            if (isAndroidComponent(typeClass)) {
                 val f = currentField ?: return true
                 context.report(
                     ISSUE, f as org.jetbrains.uast.UElement, context.getNameLocation(f),
@@ -255,7 +255,7 @@ class StaticFieldLeakDetector : BaseLeakDetector() {
             return false
         }
 
-        // ── helper ────────────────────────────────────────────────
+        // helper
 
         /** 当前正在检查的字段引用（在 checkField 中设置，供策略一/二使用） */
         private var currentField: UVariable? = null
