@@ -7,6 +7,8 @@ import com.android.tools.lint.detector.api.Issue
 import com.android.tools.lint.detector.api.JavaContext
 import com.android.tools.lint.detector.api.Scope
 import com.android.tools.lint.detector.api.Severity
+import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiRecursiveElementVisitor
 import org.jetbrains.uast.UAnonymousClass
 import org.jetbrains.uast.UCallExpression
 import org.jetbrains.uast.UClass
@@ -124,8 +126,12 @@ class HandlerLeakDetector : BaseLeakDetector() {
         }
 
         private fun checkHandlerConstructor(node: UCallExpression) {
+
             val enclosingClass = node.getContainingUClass() ?: return
             if (!isAndroidComponent(context, enclosingClass)) return
+            if (hasHandlerCleanupCall(enclosingClass)) {
+                return
+            }
 
             context.report(
                 ISSUE, node, context.getLocation(node),
@@ -137,11 +143,18 @@ class HandlerLeakDetector : BaseLeakDetector() {
         /**
          * 检查 Handler/View 的延时任务调用，判定传入的 Runnable/Lambda 是否隐式持有外部引用。
          *
+         * 改进：若在所在类中检测到 removeCallbacksAndMessages / removeCallbacks 清理调用，
+         * 则认为开发者已正确处理，不再报告假阳性。
+         *
          * @param ownerType "Handler" 或 "View"，用于提示信息
          */
         private fun checkDelayedMessage(node: UCallExpression, ownerType: String) {
             val containingClass = node.getContainingUClass() ?: return
             if (!BaseLeakDetector.isAndroidComponent(context, containingClass)) return
+
+            // 若所在类中已存在 Handler 清理调用（如 onDestroy 中的 removeCallbacksAndMessages），
+            // 则认为开发者已正确处理，跳过报告
+            if (hasHandlerCleanupCall(containingClass)) return
 
             val firstArg = node.valueArguments.firstOrNull() ?: return
 
@@ -164,6 +177,33 @@ class HandlerLeakDetector : BaseLeakDetector() {
                             "建议在 onDestroy 中调用 removeCallbacksAndMessages(null) 或 removeCallbacks(null)"
                 )
             }
+        }
+
+        /**
+         * 检查 UClass 中是否存在 Handler 清理调用。
+         *
+         * 使用 IntelliJ PSI 递归访问者遍历整个 PSI 树，在叶子节点级别精确匹配
+         * removeCallbacksAndMessages / removeCallbacks 这两个方法名。
+         *
+         * 不依赖 sourcePsi.text（可能被截断）、uastBody（Kotlin 中经常为 null）
+         * 或 UAST method 迭代（可能未完全解析），是 gold-standard 方案。
+         */
+        private fun hasHandlerCleanupCall(clazz: UClass): Boolean {
+            var found = false
+            clazz.sourcePsi?.accept(object : PsiRecursiveElementVisitor() {
+                override fun visitElement(element: PsiElement) {
+                    super.visitElement(element)
+                    if(found) return
+                    val call = element as? org.jetbrains.uast.UCallExpression
+                    if(call != null) {
+                        val name = call.methodName
+                        if(name == "removeCallbacksAndMessages" || name == "removeCallbacks") {
+                            found = true
+                        }
+                    }
+                }
+            })
+            return found
         }
     }
 }

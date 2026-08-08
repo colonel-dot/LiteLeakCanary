@@ -15,7 +15,8 @@
       "Bash(./gradlew :liteleaklint:clean :liteleaklint:test --no-daemon --tests \"com.example.liteleaklint.HandlerLeakDetectorTest.testStaticHandler_shouldBeClean\")",
       "Bash(git stash *)",
       "Bash(./gradlew compileKotlin)",
-      "Bash(./gradlew :liteleaklint:compileKotlin)"
+      "Bash(./gradlew :liteleaklint:compileKotlin)",
+      "Bash(./gradlew :liteleaklint:test)"
     ]
   }
 }

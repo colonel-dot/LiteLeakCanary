@@ -63,6 +63,16 @@ class StaticFieldLeakDetector : BaseLeakDetector() {
             "android.content.Context"
         )
 
+        /**
+         * 安全引用类型——这些类型本身就是用来解决泄漏的，
+         * 即使泛型参数是 Android 组件也不应报告。
+         */
+        private val SAFE_REFERENCE_FQNS = setOf(
+            "java.lang.ref.WeakReference",
+            "java.lang.ref.SoftReference",
+            "java.lang.ref.PhantomReference",
+        )
+
         /** 集合 / 引用包装类型 */
         private val WRAPPER_TYPES = mapOf(
             // Java 集合
@@ -175,6 +185,10 @@ class StaticFieldLeakDetector : BaseLeakDetector() {
             val rawType = extractRawType(typeText)
             if (rawType !in WRAPPER_TYPES) return false
 
+            // 安全引用类型（WeakReference/SoftReference/PhantomReference）本身就是防止泄漏的，
+            // 即使泛型参数是 Activity 等组件也无需报告
+            if (rawType in SAFE_REFERENCE_FQNS) return true
+
             val generics = extractAllGenericArguments(typeText)
             if (generics.isEmpty()) return false
 
@@ -227,10 +241,10 @@ class StaticFieldLeakDetector : BaseLeakDetector() {
                 matched = true
             }
 
-            // 泛型集合
+            // 泛型集合（跳过安全引用类型如 WeakReference/SoftReference）
             if (!matched) {
                 val rawType = extractRawType(typeText)
-                if (rawType in WRAPPER_TYPES) {
+                if (rawType in WRAPPER_TYPES && rawType !in SAFE_REFERENCE_FQNS) {
                     val generics = extractAllGenericArguments(typeText)
                     matched = generics.any { gen ->
                         val genSimple = gen.trim().substringBefore('<')
@@ -260,8 +274,30 @@ class StaticFieldLeakDetector : BaseLeakDetector() {
         /** 当前正在检查的字段引用（在 checkField 中设置，供策略一/二使用） */
         private var currentField: UVariable? = null
 
+        /**
+         * 判断字段是否属于 Kotlin companion object 成员。
+         *
+         * Kotlin companion object 编译为 JVM 静态内部类，命名为 "Companion"，
+         * 仅凭类名判断过于草率（可能有普通类恰巧也命名为 Companion）。
+         *
+         * 改进：多重条件校验——
+         * 1. 类名必须是 "Companion"
+         * 2. 必须是内部类（有外层类）
+         * 3. 外层类必须携带 @kotlin.Metadata 注解（证明是 Kotlin 编译产物）
+         */
         private fun isCompanionObjectMember(field: UVariable, owner: UClass): Boolean {
-            return owner.name == "Companion"
+            if (owner.name != "Companion") return false
+
+            // Companion 必须是内部类，其外层类才是真正的业务类
+            val containingClass = owner.getContainingUClass() ?: return false
+
+            // 通过 Kotlin 元数据注解确认外层类是 Kotlin 编译产物
+            val hasKotlinMetadata = containingClass.annotations.any { anno ->
+                anno.qualifiedName == "kotlin.Metadata"
+            }
+            if (!hasKotlinMetadata) return false
+
+            return true
         }
 
         /** 从类型文本中提取不带泛型的原始类型名，如 "Map<String, Activity>" → "java.util.Map" */

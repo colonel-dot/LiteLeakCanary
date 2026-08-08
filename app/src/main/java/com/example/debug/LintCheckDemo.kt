@@ -2,6 +2,7 @@ package com.example.debug
 
 import android.app.Activity
 import android.content.Context
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
@@ -22,6 +23,26 @@ class HandlerDemoActivity : Activity() {
         h.postDelayed({
             // ✓ Lambda 隐式捕获 Activity
         }, 60000)
+    }
+}
+
+class HandlerSampleDemoActivity : Activity() {
+
+    val h = Handler(Looper.getMainLooper())
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // 现在这行代码在函数内部，语法完全合法
+        h.postDelayed({
+            // Lambda 隐式捕获 Activity
+        }, 60000)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        h.removeCallbacksAndMessages(null);
+
     }
 }
 
