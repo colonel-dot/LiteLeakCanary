@@ -10,17 +10,7 @@ import com.android.tools.lint.detector.api.Severity
 import org.jetbrains.uast.UCallExpression
 import org.jetbrains.uast.getContainingUClass
 
-/**
- * 检测单例持有 Activity Context 导致的内存泄漏。
- *
- * 覆盖 demo 中的 MODE_SINGLETON（setContext(this) → Context 泄漏到单例）。
- *
- * 检测策略：
- * - 单例判定分两层：结构证据（Kotlin object / Java enum / 私有构造+getInstance）+ 命名启发式降级
- * - 区分 ApplicationContext（安全）与 Activity Context（危险），
- *   对 getApplicationContext() / context.applicationContext 不再误报
- * - 所有降级/启发式报告均以 [保守] 标记区分
- */
+
 class SingletonContextLeakDetector : BaseLeakDetector() {
 
     companion object {

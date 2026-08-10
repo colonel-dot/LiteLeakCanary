@@ -7,6 +7,7 @@ import com.android.tools.lint.detector.api.Issue
 import com.android.tools.lint.detector.api.JavaContext
 import com.android.tools.lint.detector.api.Scope
 import com.android.tools.lint.detector.api.Severity
+import com.intellij.psi.CommonClassNames
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiRecursiveElementVisitor
 import org.jetbrains.uast.UAnonymousClass
@@ -15,20 +16,10 @@ import org.jetbrains.uast.UClass
 import org.jetbrains.uast.ULambdaExpression
 import org.jetbrains.uast.UNamedExpression
 import org.jetbrains.uast.getContainingUClass
+import org.jetbrains.uast.util.isInstanceOf
+import org.jetbrains.uast.visitor.AbstractUastVisitor
 
-/**
- * 检测 Handler 导致的内存泄漏：
- *
- * 1. Activity/Fragment/Service/View 中的非静态 Handler（最常见）
- * 2. Handler.post/postDelayed/sendMessageDelayed 调用，
- *    当匿名 Runnable/Lambda 内部引用了外部类 this 时
- * 3. View.post/postDelayed 调用（本质也是 Handler 延时任务，
- *    同样持有外部 Activity/Fragment 引用）
- *
- * 改进点（相比初版）：
- * - 新增 View.post/postDelayed 检测（初版仅覆盖 Handler 方法）
- * - 修复 UNamedExpression 包装导致 Lambda 检测失效的 bug
- */
+
 class HandlerLeakDetector : BaseLeakDetector() {
 
     companion object {
@@ -140,14 +131,7 @@ class HandlerLeakDetector : BaseLeakDetector() {
             )
         }
 
-        /**
-         * 检查 Handler/View 的延时任务调用，判定传入的 Runnable/Lambda 是否隐式持有外部引用。
-         *
-         * 改进：若在所在类中检测到 removeCallbacksAndMessages / removeCallbacks 清理调用，
-         * 则认为开发者已正确处理，不再报告假阳性。
-         *
-         * @param ownerType "Handler" 或 "View"，用于提示信息
-         */
+
         private fun checkDelayedMessage(node: UCallExpression, ownerType: String) {
             val containingClass = node.getContainingUClass() ?: return
             if (!BaseLeakDetector.isAndroidComponent(context, containingClass)) return
@@ -179,28 +163,17 @@ class HandlerLeakDetector : BaseLeakDetector() {
             }
         }
 
-        /**
-         * 检查 UClass 中是否存在 Handler 清理调用。
-         *
-         * 使用 IntelliJ PSI 递归访问者遍历整个 PSI 树，在叶子节点级别精确匹配
-         * removeCallbacksAndMessages / removeCallbacks 这两个方法名。
-         *
-         * 不依赖 sourcePsi.text（可能被截断）、uastBody（Kotlin 中经常为 null）
-         * 或 UAST method 迭代（可能未完全解析），是 gold-standard 方案。
-         */
+
         private fun hasHandlerCleanupCall(clazz: UClass): Boolean {
             var found = false
-            clazz.sourcePsi?.accept(object : PsiRecursiveElementVisitor() {
-                override fun visitElement(element: PsiElement) {
-                    super.visitElement(element)
-                    if(found) return
-                    val call = element as? org.jetbrains.uast.UCallExpression
-                    if(call != null) {
-                        val name = call.methodName
-                        if(name == "removeCallbacksAndMessages" || name == "removeCallbacks") {
-                            found = true
-                        }
+            clazz.accept(object : AbstractUastVisitor() {
+                override fun visitCallExpression(node: UCallExpression): Boolean {
+                    val name = node.methodName
+                    if (name == "removeCallbacksAndMessages" || name == "removeCallbacks") {
+                        found = true
+                        return true
                     }
+                    return super.visitCallExpression(node)
                 }
             })
             return found
